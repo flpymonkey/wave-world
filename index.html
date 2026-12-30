@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="WaveWorld" />
+    <meta name="theme-color" content="#0b192c" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <title>WaveWorld</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="game-container" aria-label="WaveWorld game canvas"></div>
+      <div id="hud-root"></div>
+      <div id="loading-screen" role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-wave-badge" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <path
+                d="M4 44C12 36 17 20 31 18C42 16 48 25 41 33C37 37 30 35 31 30C23 30 22 40 31 44C41 48 53 45 60 40V58H4V44Z"
+                fill="#5eaee4"
+              />
+              <path
+                d="M31 18C42 16 48 25 41 33C37 37 30 35 31 30C24 30 23 38 30 43"
+                stroke="#f5e9d6"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </div>
+          <div class="loading-title">WAVEWORLD</div>
+          <div class="loading-track">
+            <div class="loading-bar" id="loading-bar"></div>
+          </div>
+          <div class="loading-status" id="loading-status">Loading level…</div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

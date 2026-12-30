@@ -1,0 +1,702 @@
+import Phaser from 'phaser';
+import type { AuraSpriteMeta, LevelData, SpriteMeta } from '../data/types';
+import {
+  FIXED_DT,
+  MAX_STEPS_PER_FRAME,
+  createSim,
+  load,
+  save,
+  type Input,
+  type PlayerAnimState,
+  type ShopItem,
+  type Sim,
+  type SimEntity,
+  type SimSnapshot,
+  type StorageLike,
+  type ViewBounds,
+} from '../sim';
+import type { AudioManager } from './audio';
+import type { Hud } from './Hud';
+
+const DEG_TO_RAD = Math.PI / 180;
+const CULL_PAD_X = 12;
+const CULL_PAD_Y = 10;
+const PLAYER_IDLE_PIVOT_Y = 0.4063;
+const AURA_WORLD_SIZE = 4.8;
+const AURA_OFFSET_X = 0.12;
+const AURA_OFFSET_Y = 0.12;
+
+type DisplayObj = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+
+type EntityVisual = {
+  entity: SimEntity;
+  spriteMeta: SpriteMeta;
+  obj: DisplayObj;
+  isAnimated: boolean;
+  lastFrameKey: string;
+  halfW: number;
+  halfH: number;
+  baseFlipX: boolean;
+  baseFlipY: boolean;
+};
+
+type AuraVisual = {
+  slot: AuraSpriteMeta['slot'];
+  obj: Phaser.GameObjects.Image;
+};
+
+export type WaveWorldDebugHandle = {
+  restart: () => void;
+  getState: () => SimSnapshot;
+  openShop: () => void;
+  getStepCount: () => number;
+  isPaused: () => boolean;
+  getInput: () => Input;
+};
+
+declare global {
+  interface Window {
+    __sim?: Sim;
+    __waveworld?: WaveWorldDebugHandle;
+  }
+}
+
+function safeStorage(): StorageLike | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function hexToNumber(hex?: string): number | null {
+  if (!hex) return null;
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return parseInt(clean, 16);
+}
+
+function isPortraitViewport(): boolean {
+  return window.innerHeight > window.innerWidth;
+}
+
+export type GameSceneOptions = {
+  level: LevelData;
+  audio: AudioManager;
+  hud: Hud;
+  onProgress?: (fraction: number, status: string) => void;
+  onReady?: () => void;
+};
+
+export class GameScene extends Phaser.Scene {
+  private readonly level: LevelData;
+  private readonly audio: AudioManager;
+  private readonly hud: Hud;
+  private readonly onProgress?: (fraction: number, status: string) => void;
+  private readonly onReady?: () => void;
+
+  private sim!: Sim;
+  private visuals: EntityVisual[] = [];
+  private playerVisual: EntityVisual | null = null;
+  private playerBaseW = 3.004;
+  private playerBaseH = 3.34;
+  private playerSprites: { run: string; jump: string; falling: string; idle: string } = {
+    run: 'run_000',
+    jump: 'jump_stationary_008',
+    falling: 'jump_stationary_009',
+    idle: 'jump_stationary_000',
+  };
+  private lastPlayerAnimState: PlayerAnimState | null = null;
+  private auras: AuraVisual[] = [];
+  private chasingWaveEntities: SimEntity[] = [];
+
+  private pxPerUnit = 20;
+  private viewWorldW = 37;
+  private viewWorldH = 21.17;
+  private parallaxSmoothing = 0.5;
+  private readonly parallaxOffsets = new Map<number, number>();
+  private prevCamX: number | null = null;
+
+  private accumulator = 0;
+  private lastMs = 0;
+  private stepCount = 0;
+  private blurred = false;
+  private paused = false;
+  private initialized = false;
+  private shopOpenedOnce = false;
+
+  constructor(options: GameSceneOptions) {
+    super({ key: 'GameScene' });
+    this.level = options.level;
+    this.audio = options.audio;
+    this.hud = options.hud;
+    this.onProgress = options.onProgress;
+    this.onReady = options.onReady;
+  }
+
+  preload(): void {
+    const keys = this.collectTextureKeys();
+    for (const key of keys) {
+      if (!this.textures.exists(key)) {
+        this.load.image(key, `./art/${key}.png`);
+      }
+    }
+
+    this.load.on('progress', (value: number) => {
+      this.onProgress?.(0.25 + value * 0.72, `Loading sprites… ${Math.round(value * 100)}%`);
+    });
+  }
+
+  private collectTextureKeys(): Set<string> {
+    const keys = new Set<string>();
+    for (const ent of this.level.entities) {
+      if (ent.isShopUi) continue;
+      if (ent.sprite?.key) keys.add(ent.sprite.key);
+      if (ent.playerSprites) {
+        if (ent.playerSprites.jump) keys.add(ent.playerSprites.jump);
+        if (ent.playerSprites.falling) keys.add(ent.playerSprites.falling);
+        if (ent.playerSprites.return) keys.add(ent.playerSprites.return);
+      }
+      if (ent.auraSprites) {
+        for (const aura of ent.auraSprites) {
+          if (aura.sprite.key) keys.add(aura.sprite.key);
+        }
+      }
+    }
+    if (this.level.animations) {
+      for (const clip of Object.values(this.level.animations)) {
+        for (const frame of clip.frames) {
+          if (frame.sprite) keys.add(frame.sprite);
+        }
+      }
+    }
+    return keys;
+  }
+
+  create(): void {
+    this.cameras.main.setBackgroundColor('#314D79');
+    this.parallaxSmoothing = this.level.parallaxSmoothing ?? 0.5;
+    this.viewWorldH = 2 * this.level.viewHalfHeight;
+
+    this.buildAnimations();
+    this.sim = createSim(this.level, load(safeStorage()));
+    this.buildWorldVisuals();
+    this.handleResize(this.scale.gameSize);
+
+    this.scale.on('resize', this.handleResize, this);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('focus', this.onWindowFocus);
+    window.addEventListener('resize', this.onWindowResize);
+    window.addEventListener('orientationchange', this.onWindowResize);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupListeners, this);
+    this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanupListeners, this);
+
+    this.initialized = true;
+    this.lastMs = performance.now();
+    this.accumulator = 0;
+    this.stepCount = 0;
+    this.checkPauseState();
+    this.exposeGlobals();
+
+    // Sync initial frame before dismissing loading screen so first paint is complete.
+    this.syncCameraAndVisuals(false);
+    this.hud.setShopOpen(false);
+    this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
+
+    this.onProgress?.(1, 'Ready!');
+    this.onReady?.();
+  }
+
+  private buildAnimations(): void {
+    if (!this.level.animations) return;
+    for (const [name, clip] of Object.entries(this.level.animations)) {
+      if (this.anims.exists(name)) continue;
+      const frames: Phaser.Types.Animations.AnimationFrame[] = [];
+      for (const frame of clip.frames) {
+        if (this.textures.exists(frame.sprite)) {
+          frames.push({ key: frame.sprite });
+        }
+      }
+      if (frames.length === 0) continue;
+      this.anims.create({
+        key: name,
+        frames,
+        frameRate: clip.sampleRate > 0 ? clip.sampleRate : 12,
+        repeat: clip.loop ? -1 : 0,
+      });
+    }
+  }
+
+  private buildWorldVisuals(): void {
+    this.visuals = [];
+    this.playerVisual = null;
+    this.auras = [];
+    this.chasingWaveEntities = [];
+    this.parallaxOffsets.clear();
+    this.prevCamX = null;
+
+    for (const ent of this.sim.entities) {
+      if (ent.chasingWave) {
+        this.chasingWaveEntities.push(ent);
+      }
+
+      const meta = ent.sprite;
+      const spriteKey = meta?.key;
+      if (ent.isShopUi || !meta || !spriteKey) continue;
+      if (!this.textures.exists(spriteKey)) continue;
+
+      if (ent.parallaxScale && ent.parallaxScale !== 0) {
+        this.parallaxOffsets.set(ent.parallaxScale, 0);
+      }
+
+      const hasAnim = Boolean(ent.animClip && this.anims.exists(ent.animClip));
+      const obj: DisplayObj = hasAnim
+        ? this.add.sprite(ent.x, -ent.y, spriteKey)
+        : this.add.image(ent.x, -ent.y, spriteKey);
+
+      obj.setOrigin(meta.pivot[0], 1 - meta.pivot[1]);
+      obj.setDepth(meta.order);
+      obj.setFlipX(Boolean(meta.flipX));
+      obj.setFlipY(Boolean(meta.flipY));
+      obj.setDisplaySize(meta.w, meta.h);
+      obj.setVisible(false);
+
+      const tint = hexToNumber(meta.color);
+      if (tint !== null) {
+        obj.setTint(tint);
+      }
+      if (meta.alpha !== undefined && meta.alpha < 1) {
+        obj.setAlpha(meta.alpha);
+      }
+
+      if (hasAnim && ent.animClip && obj instanceof Phaser.GameObjects.Sprite) {
+        const speed = ent.animSpeed ?? 1;
+        if (speed === 0) {
+          // Hold frame 0 for frozen animations (e.g. chasing wave id=419).
+          const clip = this.level.animations?.[ent.animClip];
+          const firstKey = clip?.frames[0]?.sprite;
+          if (firstKey && this.textures.exists(firstKey)) {
+            obj.setTexture(firstKey);
+          }
+        } else {
+          obj.play(ent.animClip);
+          obj.anims.timeScale = speed;
+        }
+        obj.setDisplaySize(meta.w, meta.h);
+      }
+
+      const visual: EntityVisual = {
+        entity: ent,
+        spriteMeta: meta,
+        obj,
+        isAnimated: hasAnim && obj instanceof Phaser.GameObjects.Sprite,
+        lastFrameKey: obj.texture.key,
+        halfW: meta.w * 0.5,
+        halfH: meta.h * 0.5,
+        baseFlipX: Boolean(meta.flipX),
+        baseFlipY: Boolean(meta.flipY),
+      };
+
+      this.visuals.push(visual);
+
+      if (ent.kind === 'char') {
+        this.playerVisual = visual;
+        this.playerBaseW = meta.w;
+        this.playerBaseH = meta.h;
+        this.playerSprites = {
+          run: spriteKey,
+          jump: ent.playerSprites?.jump ?? spriteKey,
+          falling: ent.playerSprites?.falling ?? spriteKey,
+          idle: ent.playerSprites?.return ?? spriteKey,
+        };
+        this.lastPlayerAnimState = null;
+
+        if (ent.auraSprites) {
+          for (const aura of ent.auraSprites) {
+            if (!aura.sprite.key || !this.textures.exists(aura.sprite.key)) continue;
+            const auraImg = this.add.image(ent.x + AURA_OFFSET_X, -(ent.y + AURA_OFFSET_Y), aura.sprite.key);
+            auraImg.setOrigin(0.5, 0.5);
+            auraImg.setDisplaySize(
+              aura.sprite.w || AURA_WORLD_SIZE,
+              aura.sprite.h || AURA_WORLD_SIZE,
+            );
+            auraImg.setDepth(0.95);
+            const auraTint = hexToNumber(aura.color);
+            if (auraTint !== null) {
+              auraImg.setTint(auraTint);
+            }
+            auraImg.setAlpha(0.72);
+            auraImg.setVisible(false);
+            this.auras.push({ slot: aura.slot, obj: auraImg });
+          }
+        }
+      }
+    }
+  }
+
+  private rebindVisualsToSim(): void {
+    const byId = new Map<number, SimEntity>();
+    for (const ent of this.sim.entities) {
+      byId.set(ent.id, ent);
+    }
+
+    this.chasingWaveEntities = [];
+    for (const ent of this.sim.entities) {
+      if (ent.chasingWave) this.chasingWaveEntities.push(ent);
+    }
+
+    for (const v of this.visuals) {
+      const next = byId.get(v.entity.id);
+      if (!next) continue;
+      v.entity = next;
+      v.obj.setFlipX(v.baseFlipX);
+      v.obj.setFlipY(v.baseFlipY);
+      v.obj.setAlpha(v.spriteMeta.alpha ?? 1);
+      v.obj.setRotation(-(next.rotationDeg ?? 0) * DEG_TO_RAD);
+      if (v.isAnimated && next.animClip && v.obj instanceof Phaser.GameObjects.Sprite) {
+        const speed = next.animSpeed ?? 1;
+        if (speed === 0) {
+          v.obj.anims.stop();
+          const clip = this.level.animations?.[next.animClip];
+          const firstKey = clip?.frames[0]?.sprite;
+          if (firstKey && this.textures.exists(firstKey)) {
+            v.obj.setTexture(firstKey);
+          }
+        } else {
+          v.obj.play(next.animClip, true);
+          v.obj.anims.timeScale = speed;
+        }
+        v.obj.setDisplaySize(v.spriteMeta.w, v.spriteMeta.h);
+        v.lastFrameKey = v.obj.texture.key;
+      }
+    }
+
+    this.lastPlayerAnimState = null;
+    for (const key of Array.from(this.parallaxOffsets.keys())) {
+      this.parallaxOffsets.set(key, 0);
+    }
+    this.prevCamX = null;
+  }
+
+  private readonly handleResize = (gameSize: Phaser.Structs.Size): void => {
+    const width = Math.max(1, gameSize.width || window.innerWidth);
+    const height = Math.max(1, gameSize.height || window.innerHeight);
+    this.pxPerUnit = Math.max(1, height / this.viewWorldH);
+    this.viewWorldW = width / this.pxPerUnit;
+
+    const cam = this.cameras.main;
+    cam.setZoom(this.pxPerUnit);
+    cam.setSize(width, height);
+    this.checkPauseState();
+  };
+
+  private readonly onWindowResize = (): void => {
+    this.checkPauseState();
+  };
+
+  private readonly onVisibilityChange = (): void => {
+    this.checkPauseState();
+  };
+
+  private readonly onWindowBlur = (): void => {
+    this.blurred = true;
+    this.checkPauseState();
+  };
+
+  private readonly onWindowFocus = (): void => {
+    this.blurred = false;
+    this.checkPauseState();
+  };
+
+  private checkPauseState(): void {
+    const portrait = isPortraitViewport();
+    const shouldPause = document.hidden || this.blurred || portrait;
+    this.hud.setPortrait(portrait);
+
+    if (shouldPause !== this.paused) {
+      this.paused = shouldPause;
+      this.accumulator = 0;
+      this.lastMs = performance.now();
+      if (shouldPause) {
+        this.hud.clearInputs();
+      }
+      this.audio.setPaused(shouldPause);
+    }
+  }
+
+  private exposeGlobals(): void {
+    window.__sim = this.sim;
+    window.__waveworld = {
+      restart: () => this.restartRun(),
+      getState: () => this.sim.getState(),
+      openShop: () => this.openShopNow(),
+      getStepCount: () => this.stepCount,
+      isPaused: () => this.paused,
+      getInput: () => this.hud.getInput(),
+    };
+  }
+
+  buyUpgrade(item: ShopItem): boolean {
+    const ok = this.sim.buyUpgrade(item);
+    if (ok) {
+      save(safeStorage(), this.sim.shop);
+      this.audio.playSfx('buy', 0.72);
+      this.hud.updateShop(this.sim.shop);
+      this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
+    } else {
+      this.audio.playSfx('nobuy', 0.65);
+    }
+    return ok;
+  }
+
+  openShopNow(): void {
+    this.sim.openShop();
+    save(safeStorage(), this.sim.shop);
+    if (!this.shopOpenedOnce) {
+      this.shopOpenedOnce = true;
+      this.audio.onShopOpen();
+    }
+    this.hud.setShopOpen(true, this.sim.shop);
+  }
+
+  restartRun(): void {
+    save(safeStorage(), this.sim.shop);
+    this.sim = createSim(this.level, load(safeStorage()));
+    window.__sim = this.sim;
+    this.rebindVisualsToSim();
+
+    this.accumulator = 0;
+    this.lastMs = performance.now();
+    this.stepCount = 0;
+    this.shopOpenedOnce = false;
+
+    this.hud.setShopOpen(false);
+    this.hud.clearInputs();
+    this.audio.onRunStart();
+
+    this.syncCameraAndVisuals(false);
+    this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  isShopOpen(): boolean {
+    return this.sim ? this.sim.player.isShopOpen : false;
+  }
+
+  private getCurrentCamCenter(): { x: number; y: number } {
+    return {
+      x: this.sim.player.x + this.viewWorldW * 0.25,
+      y: this.sim.player.y + 2,
+    };
+  }
+
+  private getSimViewBounds(): ViewBounds {
+    const c = this.getCurrentCamCenter();
+    const hw = this.viewWorldW * 0.5 + 1;
+    const hh = this.viewWorldH * 0.5 + 1;
+    return {
+      minX: c.x - hw,
+      maxX: c.x + hw,
+      minY: c.y - hh,
+      maxY: c.y + hh,
+    };
+  }
+
+  private computeWaveDistance(): number {
+    let minGap = Infinity;
+    for (const cw of this.chasingWaveEntities) {
+      if (!cw.alive) continue;
+      const gap = this.sim.player.x - cw.x;
+      if (gap < minGap) minGap = gap;
+    }
+    if (!Number.isFinite(minGap)) return 0;
+    return Math.max(0, minGap);
+  }
+
+  override update(): void {
+    if (!this.initialized) return;
+
+    const now = performance.now();
+    // Re-check live DOM state defensively even if an event was delayed.
+    if (document.hidden || isPortraitViewport() || this.blurred) {
+      this.checkPauseState();
+      this.lastMs = now;
+      this.accumulator = 0;
+      return;
+    }
+
+    const rawDt = Math.min(Math.max(0, (now - this.lastMs) / 1000), 0.25);
+    this.lastMs = now;
+
+    if (!this.sim.player.isShopOpen) {
+      this.accumulator += rawDt;
+      let steps = 0;
+      const input = this.hud.getInput();
+      while (this.accumulator >= FIXED_DT && steps < MAX_STEPS_PER_FRAME) {
+        const viewBounds = this.getSimViewBounds();
+        const events = this.sim.step(input, viewBounds);
+        this.accumulator -= FIXED_DT;
+        steps += 1;
+        this.stepCount += 1;
+
+        for (const ev of events) {
+          if (ev.type === 'coin') {
+            this.audio.playSfx('coinpickup', 0.55);
+          } else if (ev.type === 'powerup') {
+            this.audio.playSfx('Powerup', 0.65);
+          } else if (ev.type === 'hurt') {
+            this.audio.playSfx('grunt', 0.72);
+          } else if (ev.type === 'shop') {
+            this.openShopNow();
+            break;
+          }
+        }
+
+        if (this.sim.player.isShopOpen) {
+          this.accumulator = 0;
+          break;
+        }
+      }
+      if (steps >= MAX_STEPS_PER_FRAME && this.accumulator >= FIXED_DT) {
+        this.accumulator = 0;
+      }
+    }
+
+    this.syncCameraAndVisuals(true);
+    this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
+  }
+
+  private syncCameraAndVisuals(advanceParallax: boolean): void {
+    const camCenter = this.getCurrentCamCenter();
+    this.cameras.main.centerOn(camCenter.x, -camCenter.y);
+
+    if (advanceParallax && this.prevCamX !== null) {
+      const prevCam = this.prevCamX;
+      for (const [scale, offset] of this.parallaxOffsets.entries()) {
+        // Replicates Parallaxing.cs: num = (prevCamX - camX) * (-Z), lerped by smoothing * dt.
+        const delta = (prevCam - camCenter.x) * -scale * this.parallaxSmoothing * FIXED_DT;
+        const clamped = Math.max(-80, Math.min(380, offset + delta));
+        this.parallaxOffsets.set(scale, clamped);
+      }
+    }
+    this.prevCamX = camCenter.x;
+
+    const cullMinX = camCenter.x - this.viewWorldW * 0.5 - CULL_PAD_X;
+    const cullMaxX = camCenter.x + this.viewWorldW * 0.5 + CULL_PAD_X;
+    const cullMinY = camCenter.y - this.viewWorldH * 0.5 - CULL_PAD_Y;
+    const cullMaxY = camCenter.y + this.viewWorldH * 0.5 + CULL_PAD_Y;
+
+    for (const v of this.visuals) {
+      const ent = v.entity;
+      if (!ent.alive) {
+        if (v.obj.visible) v.obj.setVisible(false);
+        continue;
+      }
+
+      if (v === this.playerVisual) {
+        this.syncPlayerVisual(v);
+        continue;
+      }
+
+      const pScale = ent.parallaxScale ?? 0;
+      const renderX = pScale !== 0 ? ent.x + (this.parallaxOffsets.get(pScale) ?? 0) : ent.x;
+      const renderY = ent.y;
+
+      const visible =
+        renderX + v.halfW >= cullMinX &&
+        renderX - v.halfW <= cullMaxX &&
+        renderY + v.halfH >= cullMinY &&
+        renderY - v.halfH <= cullMaxY;
+
+      if (!visible) {
+        if (v.obj.visible) v.obj.setVisible(false);
+        continue;
+      }
+
+      if (!v.obj.visible) v.obj.setVisible(true);
+      v.obj.setPosition(renderX, -renderY);
+      if (ent.rotationDeg !== 0 || v.obj.rotation !== 0) {
+        v.obj.setRotation(-ent.rotationDeg * DEG_TO_RAD);
+      }
+
+      // Keep animated sprites pinned to exact Unity world dimensions across varying frame sizes.
+      if (v.isAnimated && v.obj.texture.key !== v.lastFrameKey) {
+        v.lastFrameKey = v.obj.texture.key;
+        v.obj.setDisplaySize(v.spriteMeta.w, v.spriteMeta.h);
+      }
+    }
+  }
+
+  private syncPlayerVisual(v: EntityVisual): void {
+    const p = this.sim.player;
+    const sprite = v.obj;
+    if (!sprite.visible) sprite.setVisible(true);
+    sprite.setPosition(p.x, -p.y);
+    sprite.setRotation(-p.rotationDeg * DEG_TO_RAD);
+    sprite.setFlipX(!p.facingRight);
+    sprite.setAlpha(p.alpha);
+
+    if (sprite instanceof Phaser.GameObjects.Sprite) {
+      if (p.state === 'run') {
+        if (this.lastPlayerAnimState !== 'run') {
+          this.lastPlayerAnimState = 'run';
+          sprite.setOrigin(0.5, 0.5);
+          if (this.anims.exists('humanAnim')) {
+            sprite.play('humanAnim', true);
+          } else {
+            sprite.setTexture(this.playerSprites.run);
+          }
+          sprite.setDisplaySize(this.playerBaseW, this.playerBaseH);
+        }
+        sprite.anims.timeScale = Math.max(0.5, (0.8 * p.speed) / 2);
+      } else {
+        const targetKey =
+          p.state === 'jump'
+            ? this.playerSprites.jump
+            : p.state === 'fall'
+              ? this.playerSprites.falling
+              : this.playerSprites.idle;
+        if (this.lastPlayerAnimState !== p.state) {
+          this.lastPlayerAnimState = p.state;
+          sprite.anims.stop();
+          if (this.textures.exists(targetKey)) {
+            sprite.setTexture(targetKey);
+          }
+          const pivotY = p.state === 'idle' ? PLAYER_IDLE_PIVOT_Y : 0.5;
+          sprite.setOrigin(0.5, 1 - pivotY);
+          const frame = sprite.frame;
+          const ar = frame.height > 0 ? frame.width / frame.height : this.playerBaseW / this.playerBaseH;
+          sprite.setDisplaySize(this.playerBaseH * ar, this.playerBaseH);
+        }
+      }
+    }
+
+    for (const aura of this.auras) {
+      const active =
+        aura.slot === 'shield'
+          ? p.shieldActive
+          : aura.slot === 'jump'
+            ? p.jumpBoostRemaining > 0
+            : p.speedBoostRemaining > 0;
+      aura.obj.setVisible(active);
+      if (active) {
+        aura.obj.setPosition(p.x + AURA_OFFSET_X, -(p.y + AURA_OFFSET_Y));
+        aura.obj.setRotation(-(p.rotationDeg * DEG_TO_RAD));
+      }
+    }
+  }
+
+  private cleanupListeners(): void {
+    this.scale.off('resize', this.handleResize, this);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('focus', this.onWindowFocus);
+    window.removeEventListener('resize', this.onWindowResize);
+    window.removeEventListener('orientationchange', this.onWindowResize);
+  }
+}
