@@ -1,0 +1,555 @@
+[
+  {
+    "key": "animation_000",
+    "spriteName": "animation_000",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_001",
+    "spriteName": "animation_001",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_002",
+    "spriteName": "animation_002",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_003",
+    "spriteName": "animation_003",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_004",
+    "spriteName": "animation_004",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_005",
+    "spriteName": "animation_005",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_006",
+    "spriteName": "animation_006",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_007",
+    "spriteName": "animation_007",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_008",
+    "spriteName": "animation_008",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_009",
+    "spriteName": "animation_009",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_010",
+    "spriteName": "animation_010",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_011",
+    "spriteName": "animation_011",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_012",
+    "spriteName": "animation_012",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_013",
+    "spriteName": "animation_013",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_014",
+    "spriteName": "animation_014",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_015",
+    "spriteName": "animation_015",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_016",
+    "spriteName": "animation_016",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "animation_017",
+    "spriteName": "animation_017",
+    "width": 512,
+    "height": 352,
+    "aspectRatio": 1.4545
+  },
+  {
+    "key": "anvil",
+    "spriteName": "anvil",
+    "width": 512,
+    "height": 288,
+    "aspectRatio": 1.7778
+  },
+  {
+    "key": "back_2",
+    "spriteName": "back (2)",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "barrel",
+    "spriteName": "barrel",
+    "width": 512,
+    "height": 512,
+    "aspectRatio": 1.0
+  },
+  {
+    "key": "chicken_1",
+    "spriteName": "chicken-1",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy",
+    "spriteName": "chicken-2 - Copy",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_2",
+    "spriteName": "chicken-2 - Copy (2)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_3",
+    "spriteName": "chicken-2 - Copy (3)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_4",
+    "spriteName": "chicken-2 - Copy (4)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_5",
+    "spriteName": "chicken-2 - Copy (5)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_6",
+    "spriteName": "chicken-2 - Copy (6)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_7",
+    "spriteName": "chicken-2 - Copy (7)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_8",
+    "spriteName": "chicken-2 - Copy (8)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_9",
+    "spriteName": "chicken-2 - Copy (9)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "chicken_2_copy_10",
+    "spriteName": "chicken-2 - Copy (10)",
+    "width": 370,
+    "height": 512,
+    "aspectRatio": 0.7227
+  },
+  {
+    "key": "crate",
+    "spriteName": "crate",
+    "width": 511,
+    "height": 512,
+    "aspectRatio": 0.998
+  },
+  {
+    "key": "green_purplegreengreen_red",
+    "spriteName": "green purplegreengreen red",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "greengreen_red",
+    "spriteName": "greengreen red",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "purplegreen_purplegreengreen_red",
+    "spriteName": "purplegreen purplegreengreen red",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "red",
+    "spriteName": "red",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "joel",
+    "spriteName": "joel",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "house_2",
+    "spriteName": "house 2",
+    "width": 512,
+    "height": 295,
+    "aspectRatio": 1.7356
+  },
+  {
+    "key": "jump_stationary_000",
+    "spriteName": "jump_stationary_000",
+    "width": 265,
+    "height": 512,
+    "aspectRatio": 0.5176
+  },
+  {
+    "key": "jump_stationary_008",
+    "spriteName": "jump_stationary_008",
+    "width": 265,
+    "height": 512,
+    "aspectRatio": 0.5176
+  },
+  {
+    "key": "jump_stationary_009",
+    "spriteName": "jump_stationary_009",
+    "width": 265,
+    "height": 512,
+    "aspectRatio": 0.5176
+  },
+  {
+    "key": "rock_1_spikescloud_platform",
+    "spriteName": "rock 1 spikescloud platform",
+    "width": 512,
+    "height": 229,
+    "aspectRatio": 2.2358
+  },
+  {
+    "key": "saw_1",
+    "spriteName": "saw_1",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_2",
+    "spriteName": "saw_2",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_3",
+    "spriteName": "saw_3",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_4",
+    "spriteName": "saw_4",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_5",
+    "spriteName": "saw_5",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_6",
+    "spriteName": "saw_6",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_7",
+    "spriteName": "saw_7",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "saw_8",
+    "spriteName": "saw_8",
+    "width": 334,
+    "height": 345,
+    "aspectRatio": 0.9681
+  },
+  {
+    "key": "shark_0",
+    "spriteName": "shark_0",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shark_1",
+    "spriteName": "shark_1",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shark_2",
+    "spriteName": "shark_2",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shark_4",
+    "spriteName": "shark_4",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shark_6",
+    "spriteName": "shark_6",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shark_7",
+    "spriteName": "shark_7",
+    "width": 512,
+    "height": 384,
+    "aspectRatio": 1.3333
+  },
+  {
+    "key": "shop_exit",
+    "spriteName": "shop exit",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_health_lvl_1",
+    "spriteName": "shop health lvl 1",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_health_lvl_2",
+    "spriteName": "shop health lvl 2",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_health_lvl_3",
+    "spriteName": "shop health lvl 3",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_health_lvl_4",
+    "spriteName": "shop health lvl 4",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_health_lvl_5",
+    "spriteName": "shop health lvl 5",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_jump_level_1",
+    "spriteName": "shop jump level 1",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_jump_level_2",
+    "spriteName": "shop jump level 2",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_jump_level_3",
+    "spriteName": "shop jump level 3",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_jump_level_4",
+    "spriteName": "shop jump level 4",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_jump_level_5",
+    "spriteName": "shop jump level 5",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_speed_lvl_1",
+    "spriteName": "shop speed lvl 1",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_speed_lvl_2",
+    "spriteName": "shop speed lvl 2",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_speed_lvl_3",
+    "spriteName": "shop speed lvl 3",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_speed_lvl_4",
+    "spriteName": "shop speed lvl 4",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "shop_speed_lvl_5",
+    "spriteName": "shop speed lvl 5",
+    "width": 423,
+    "height": 512,
+    "aspectRatio": 0.8262
+  },
+  {
+    "key": "snorlax_asleep",
+    "spriteName": "snorlax_asleep",
+    "width": 512,
+    "height": 486,
+    "aspectRatio": 1.0535
+  },
+  {
+    "key": "toxic_cloud",
+    "spriteName": "toxic cloud",
+    "width": 512,
+    "height": 317,
+    "aspectRatio": 1.6151
+  },
+  {
+    "key": "tree",
+    "spriteName": "tree",
+    "width": 414,
+    "height": 512,
+    "aspectRatio": 0.8086
+  },
+  {
+    "key": "wave_2_0000_layer_6",
+    "spriteName": "wave-2_0000_Layer-6",
+    "width": 386,
+    "height": 512,
+    "aspectRatio": 0.7539
+  },
+  {
+    "key": "wave_2_0001_layer_4",
+    "spriteName": "wave-2_0001_Layer-4",
+    "width": 462,
+    "height": 512,
+    "aspectRatio": 0.9023
+  },
+  {
+    "key": "wave_2_0002_layer_2",
+    "spriteName": "wave-2_0002_Layer-2",
+    "width": 428,
+    "height": 512,
+    "aspectRatio": 0.8359
+  }
+]

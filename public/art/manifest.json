@@ -1,0 +1,875 @@
+{
+  "animation_000": {
+    "name": "animation_000",
+    "key": "animation_000",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_001": {
+    "name": "animation_001",
+    "key": "animation_001",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_002": {
+    "name": "animation_002",
+    "key": "animation_002",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_003": {
+    "name": "animation_003",
+    "key": "animation_003",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_004": {
+    "name": "animation_004",
+    "key": "animation_004",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_005": {
+    "name": "animation_005",
+    "key": "animation_005",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_006": {
+    "name": "animation_006",
+    "key": "animation_006",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_007": {
+    "name": "animation_007",
+    "key": "animation_007",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_008": {
+    "name": "animation_008",
+    "key": "animation_008",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_009": {
+    "name": "animation_009",
+    "key": "animation_009",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_010": {
+    "name": "animation_010",
+    "key": "animation_010",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_011": {
+    "name": "animation_011",
+    "key": "animation_011",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_012": {
+    "name": "animation_012",
+    "key": "animation_012",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_013": {
+    "name": "animation_013",
+    "key": "animation_013",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_014": {
+    "name": "animation_014",
+    "key": "animation_014",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_015": {
+    "name": "animation_015",
+    "key": "animation_015",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_016": {
+    "name": "animation_016",
+    "key": "animation_016",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "animation_017": {
+    "name": "animation_017",
+    "key": "animation_017",
+    "source": "custom",
+    "width": 512,
+    "height": 352
+  },
+  "anvil": {
+    "name": "anvil",
+    "key": "anvil",
+    "source": "custom",
+    "width": 512,
+    "height": 288
+  },
+  "assasin_rockrock2rock_1": {
+    "name": "assasin rockrock2rock 1",
+    "key": "assasin_rockrock2rock_1",
+    "source": "matched",
+    "width": 512,
+    "height": 377
+  },
+  "aura": {
+    "name": "aura",
+    "key": "aura",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "back_2": {
+    "name": "back (2)",
+    "key": "back_2",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "barrel": {
+    "name": "barrel",
+    "key": "barrel",
+    "source": "custom",
+    "width": 512,
+    "height": 512
+  },
+  "chicken_1": {
+    "name": "chicken-1",
+    "key": "chicken_1",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy": {
+    "name": "chicken-2 - Copy",
+    "key": "chicken_2_copy",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_10": {
+    "name": "chicken-2 - Copy (10)",
+    "key": "chicken_2_copy_10",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_2": {
+    "name": "chicken-2 - Copy (2)",
+    "key": "chicken_2_copy_2",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_3": {
+    "name": "chicken-2 - Copy (3)",
+    "key": "chicken_2_copy_3",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_4": {
+    "name": "chicken-2 - Copy (4)",
+    "key": "chicken_2_copy_4",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_5": {
+    "name": "chicken-2 - Copy (5)",
+    "key": "chicken_2_copy_5",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_6": {
+    "name": "chicken-2 - Copy (6)",
+    "key": "chicken_2_copy_6",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_7": {
+    "name": "chicken-2 - Copy (7)",
+    "key": "chicken_2_copy_7",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_8": {
+    "name": "chicken-2 - Copy (8)",
+    "key": "chicken_2_copy_8",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "chicken_2_copy_9": {
+    "name": "chicken-2 - Copy (9)",
+    "key": "chicken_2_copy_9",
+    "source": "custom",
+    "width": 370,
+    "height": 512
+  },
+  "clouds": {
+    "name": "clouds",
+    "key": "clouds",
+    "source": "matched",
+    "width": 512,
+    "height": 384
+  },
+  "coin_0000_layer_5": {
+    "name": "coin_0000_Layer-5",
+    "key": "coin_0000_layer_5",
+    "source": "matched",
+    "width": 234,
+    "height": 512
+  },
+  "coin_0001_layer_3": {
+    "name": "coin_0001_Layer-3",
+    "key": "coin_0001_layer_3",
+    "source": "matched",
+    "width": 146,
+    "height": 512
+  },
+  "coin_0002_layer_4": {
+    "name": "coin_0002_Layer-4",
+    "key": "coin_0002_layer_4",
+    "source": "matched",
+    "width": 234,
+    "height": 512
+  },
+  "coin_0003_layer_2": {
+    "name": "coin_0003_Layer-2",
+    "key": "coin_0003_layer_2",
+    "source": "matched",
+    "width": 280,
+    "height": 512
+  },
+  "crate": {
+    "name": "crate",
+    "key": "crate",
+    "source": "custom",
+    "width": 511,
+    "height": 512
+  },
+  "green_purplegreengreen_red": {
+    "name": "green purplegreengreen red",
+    "key": "green_purplegreengreen_red",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "greengreen_red": {
+    "name": "greengreen red",
+    "key": "greengreen_red",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "ground_1": {
+    "name": "ground 1",
+    "key": "ground_1",
+    "source": "matched",
+    "width": 171,
+    "height": 512
+  },
+  "hill": {
+    "name": "hill",
+    "key": "hill",
+    "source": "matched",
+    "width": 512,
+    "height": 384
+  },
+  "house_2": {
+    "name": "house 2",
+    "key": "house_2",
+    "source": "custom",
+    "width": 512,
+    "height": 295
+  },
+  "housetall": {
+    "name": "houseTall",
+    "key": "housetall",
+    "source": "matched",
+    "width": 304,
+    "height": 512
+  },
+  "inputfieldbackground": {
+    "name": "InputFieldBackground",
+    "key": "inputfieldbackground",
+    "source": "placeholder",
+    "builtin": true,
+    "width": 256,
+    "height": 256
+  },
+  "joel": {
+    "name": "joel",
+    "key": "joel",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "jump_0000_layer_2_copy": {
+    "name": "jump_0000_Layer-2-copy",
+    "key": "jump_0000_layer_2_copy",
+    "source": "matched",
+    "width": 420,
+    "height": 512
+  },
+  "jump_0001_layer_2": {
+    "name": "jump_0001_Layer-2",
+    "key": "jump_0001_layer_2",
+    "source": "matched",
+    "width": 420,
+    "height": 512
+  },
+  "jump_stationary_000": {
+    "name": "jump_stationary_000",
+    "key": "jump_stationary_000",
+    "source": "custom",
+    "width": 265,
+    "height": 512,
+    "pivot": [
+      0.5,
+      0.4063
+    ]
+  },
+  "jump_stationary_008": {
+    "name": "jump_stationary_008",
+    "key": "jump_stationary_008",
+    "source": "custom",
+    "width": 265,
+    "height": 512
+  },
+  "jump_stationary_009": {
+    "name": "jump_stationary_009",
+    "key": "jump_stationary_009",
+    "source": "custom",
+    "width": 265,
+    "height": 512
+  },
+  "middle_mountains": {
+    "name": "middle mountains",
+    "key": "middle_mountains",
+    "source": "matched",
+    "width": 512,
+    "height": 384
+  },
+  "mountains_back": {
+    "name": "mountains back",
+    "key": "mountains_back",
+    "source": "matched",
+    "width": 512,
+    "height": 384
+  },
+  "purplegreen_purplegreengreen_red": {
+    "name": "purplegreen purplegreengreen red",
+    "key": "purplegreen_purplegreengreen_red",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "red": {
+    "name": "red",
+    "key": "red",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "rock_1_spikes": {
+    "name": "rock 1 spikes",
+    "key": "rock_1_spikes",
+    "source": "matched",
+    "width": 512,
+    "height": 368
+  },
+  "rock_1_spikescloud_platform": {
+    "name": "rock 1 spikescloud platform",
+    "key": "rock_1_spikescloud_platform",
+    "source": "custom",
+    "width": 512,
+    "height": 229
+  },
+  "run_000": {
+    "name": "run_000",
+    "key": "run_000",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_001": {
+    "name": "run_001",
+    "key": "run_001",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_002": {
+    "name": "run_002",
+    "key": "run_002",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_003": {
+    "name": "run_003",
+    "key": "run_003",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_004": {
+    "name": "run_004",
+    "key": "run_004",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_005": {
+    "name": "run_005",
+    "key": "run_005",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_006": {
+    "name": "run_006",
+    "key": "run_006",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_007": {
+    "name": "run_007",
+    "key": "run_007",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_008": {
+    "name": "run_008",
+    "key": "run_008",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_009": {
+    "name": "run_009",
+    "key": "run_009",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_010": {
+    "name": "run_010",
+    "key": "run_010",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_011": {
+    "name": "run_011",
+    "key": "run_011",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_012": {
+    "name": "run_012",
+    "key": "run_012",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_013": {
+    "name": "run_013",
+    "key": "run_013",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_014": {
+    "name": "run_014",
+    "key": "run_014",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_015": {
+    "name": "run_015",
+    "key": "run_015",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_016": {
+    "name": "run_016",
+    "key": "run_016",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "run_017": {
+    "name": "run_017",
+    "key": "run_017",
+    "source": "matched",
+    "width": 460,
+    "height": 512
+  },
+  "saw_1": {
+    "name": "saw_1",
+    "key": "saw_1",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_2": {
+    "name": "saw_2",
+    "key": "saw_2",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_3": {
+    "name": "saw_3",
+    "key": "saw_3",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_4": {
+    "name": "saw_4",
+    "key": "saw_4",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_5": {
+    "name": "saw_5",
+    "key": "saw_5",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_6": {
+    "name": "saw_6",
+    "key": "saw_6",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_7": {
+    "name": "saw_7",
+    "key": "saw_7",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "saw_8": {
+    "name": "saw_8",
+    "key": "saw_8",
+    "source": "custom",
+    "width": 334,
+    "height": 345
+  },
+  "shark_0": {
+    "name": "shark_0",
+    "key": "shark_0",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shark_1": {
+    "name": "shark_1",
+    "key": "shark_1",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shark_2": {
+    "name": "shark_2",
+    "key": "shark_2",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shark_4": {
+    "name": "shark_4",
+    "key": "shark_4",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shark_6": {
+    "name": "shark_6",
+    "key": "shark_6",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shark_7": {
+    "name": "shark_7",
+    "key": "shark_7",
+    "source": "custom",
+    "width": 512,
+    "height": 384
+  },
+  "shield_1": {
+    "name": "shield 1",
+    "key": "shield_1",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_2": {
+    "name": "shield 2",
+    "key": "shield_2",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_3": {
+    "name": "shield 3",
+    "key": "shield_3",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_4": {
+    "name": "shield 4",
+    "key": "shield_4",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_5": {
+    "name": "shield 5",
+    "key": "shield_5",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_6": {
+    "name": "shield 6",
+    "key": "shield_6",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shield_7": {
+    "name": "shield 7",
+    "key": "shield_7",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "shop_exit": {
+    "name": "shop exit",
+    "key": "shop_exit",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_health_lvl_1": {
+    "name": "shop health lvl 1",
+    "key": "shop_health_lvl_1",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_health_lvl_2": {
+    "name": "shop health lvl 2",
+    "key": "shop_health_lvl_2",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_health_lvl_3": {
+    "name": "shop health lvl 3",
+    "key": "shop_health_lvl_3",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_health_lvl_4": {
+    "name": "shop health lvl 4",
+    "key": "shop_health_lvl_4",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_health_lvl_5": {
+    "name": "shop health lvl 5",
+    "key": "shop_health_lvl_5",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_jump_level_1": {
+    "name": "shop jump level 1",
+    "key": "shop_jump_level_1",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_jump_level_2": {
+    "name": "shop jump level 2",
+    "key": "shop_jump_level_2",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_jump_level_3": {
+    "name": "shop jump level 3",
+    "key": "shop_jump_level_3",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_jump_level_4": {
+    "name": "shop jump level 4",
+    "key": "shop_jump_level_4",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_jump_level_5": {
+    "name": "shop jump level 5",
+    "key": "shop_jump_level_5",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_speed_lvl_1": {
+    "name": "shop speed lvl 1",
+    "key": "shop_speed_lvl_1",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_speed_lvl_2": {
+    "name": "shop speed lvl 2",
+    "key": "shop_speed_lvl_2",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_speed_lvl_3": {
+    "name": "shop speed lvl 3",
+    "key": "shop_speed_lvl_3",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_speed_lvl_4": {
+    "name": "shop speed lvl 4",
+    "key": "shop_speed_lvl_4",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "shop_speed_lvl_5": {
+    "name": "shop speed lvl 5",
+    "key": "shop_speed_lvl_5",
+    "source": "custom",
+    "width": 423,
+    "height": 512
+  },
+  "snorlax_asleep": {
+    "name": "snorlax_asleep",
+    "key": "snorlax_asleep",
+    "source": "custom",
+    "width": 512,
+    "height": 486
+  },
+  "speed_1": {
+    "name": "speed 1",
+    "key": "speed_1",
+    "source": "matched",
+    "width": 512,
+    "height": 264
+  },
+  "speed_2": {
+    "name": "speed 2",
+    "key": "speed_2",
+    "source": "matched",
+    "width": 512,
+    "height": 264
+  },
+  "speed_3": {
+    "name": "speed 3",
+    "key": "speed_3",
+    "source": "matched",
+    "width": 512,
+    "height": 264
+  },
+  "toxic_cloud": {
+    "name": "toxic cloud",
+    "key": "toxic_cloud",
+    "source": "custom",
+    "width": 512,
+    "height": 317
+  },
+  "tree": {
+    "name": "tree",
+    "key": "tree",
+    "source": "custom",
+    "width": 414,
+    "height": 512
+  },
+  "wave_large_basic_3": {
+    "name": "wave large basic 3",
+    "key": "wave_large_basic_3",
+    "source": "matched",
+    "width": 512,
+    "height": 512
+  },
+  "wave_2_0000_layer_6": {
+    "name": "wave-2_0000_Layer-6",
+    "key": "wave_2_0000_layer_6",
+    "source": "custom",
+    "width": 386,
+    "height": 512
+  },
+  "wave_2_0001_layer_4": {
+    "name": "wave-2_0001_Layer-4",
+    "key": "wave_2_0001_layer_4",
+    "source": "custom",
+    "width": 462,
+    "height": 512
+  },
+  "wave_2_0002_layer_2": {
+    "name": "wave-2_0002_Layer-2",
+    "key": "wave_2_0002_layer_2",
+    "source": "custom",
+    "width": 428,
+    "height": 512
+  }
+}
