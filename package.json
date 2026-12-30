@@ -1,0 +1,30 @@
+{
+  "name": "wave-world",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WaveWorld (2017 Unity 5.5) rebuilt as a mobile-first web game with TypeScript, Phaser 3, and planck.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "convert": "tsx tools/convert.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "phaser": "^3.88.2",
+    "planck": "^1.4.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.13.0",
+    "sharp": "^0.33.5",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  }
+}
