@@ -186,6 +186,7 @@ export class GameScene extends Phaser.Scene {
     this.scale.on('resize', this.handleResize, this);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('pagehide', this.onWindowBlur);
     window.addEventListener('focus', this.onWindowFocus);
     window.addEventListener('resize', this.onWindowResize);
     window.addEventListener('orientationchange', this.onWindowResize);
@@ -695,6 +696,7 @@ export class GameScene extends Phaser.Scene {
     this.scale.off('resize', this.handleResize, this);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('pagehide', this.onWindowBlur);
     window.removeEventListener('focus', this.onWindowFocus);
     window.removeEventListener('resize', this.onWindowResize);
     window.removeEventListener('orientationchange', this.onWindowResize);

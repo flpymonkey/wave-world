@@ -139,6 +139,16 @@ export class AudioManager {
     return promise;
   }
 
+  private async fetchStemUrl(url: string): Promise<ArrayBuffer | null> {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return await res.arrayBuffer();
+    } catch {
+      return null;
+    }
+  }
+
   private async decodeStem(stem: string): Promise<AudioBuffer | null> {
     const cached = this.decodedBuffers.get(stem);
     if (cached) return cached;
@@ -152,8 +162,18 @@ export class AudioManager {
 
     this.decodingKeys.add(stem);
     try {
-      // Slice before decoding so original ArrayBuffer stays intact across retries.
-      const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+      let decoded: AudioBuffer;
+      try {
+        // Slice before decoding so original ArrayBuffer stays intact across retries.
+        decoded = await this.ctx.decodeAudioData(raw.slice(0));
+      } catch {
+        const altExt = this.formats.fallback;
+        if (!altExt) return null;
+        const altRaw = await this.fetchStemUrl(`./audio/${stem}.${altExt}`);
+        if (!altRaw || !this.ctx) return null;
+        this.rawBuffers.set(stem, altRaw);
+        decoded = await this.ctx.decodeAudioData(altRaw.slice(0));
+      }
       this.decodedBuffers.set(stem, decoded);
       if (stem === this.resolveStem('Wave song') && this.shouldLoopMusic && !this.musicSource) {
         this.startMusicLoop();
@@ -189,7 +209,7 @@ export class AudioManager {
     }
 
     try {
-      if (this.ctx.state === 'suspended' && !this.paused) {
+      if (this.ctx.state !== 'running' && !this.paused) {
         void this.ctx.resume().catch(() => {});
       }
       // iOS Safari unlock: play a silent 1-sample buffer synchronously inside gesture.

@@ -83,13 +83,14 @@ export class Hud {
 
   // Dual-namespace input tracking prevents stuck keys across TouchEvents and PointerEvents.
   private readonly touchActions = new Map<number, TouchAction>();
-  private readonly pointerActions = new Map<number, TouchAction>();
+  private readonly pointerActions = new Map<number, { action: TouchAction; type: string }>();
   private kbLeft = false;
   private kbRight = false;
   private kbJump = false;
   private kbDown = false;
 
   private shopSelection: ShopSelection = 'jump';
+  private shopOpenedAt = 0;
   private lastShopState: Save = { coins: 0, bought: { jump: 0, health: 0, speed: 0 } };
   private statusTimer: number | null = null;
   private disposed = false;
@@ -306,6 +307,7 @@ export class Hud {
     const priceEl = this.must<HTMLElement>(`#shop-price-${item}`);
 
     btn.addEventListener('click', () => {
+      if (this.shopOpenedAt > 0 && performance.now() - this.shopOpenedAt < 250) return;
       this.cb.onUnlockAudio();
       this.shopSelection = item;
       this.attemptBuy(item);
@@ -323,6 +325,7 @@ export class Hud {
     });
 
     this.shopExitBtn.addEventListener('click', () => {
+      if (this.shopOpenedAt > 0 && performance.now() - this.shopOpenedAt < 250) return;
       this.cb.onUnlockAudio();
       this.cb.onExitShop();
     });
@@ -423,6 +426,13 @@ export class Hud {
     for (let i = 0; i < e.changedTouches.length; i += 1) {
       this.touchActions.delete(e.changedTouches[i].identifier);
     }
+    if (e.type === 'touchcancel') {
+      for (const [id, entry] of this.pointerActions.entries()) {
+        if (entry.type === 'touch') {
+          this.pointerActions.delete(id);
+        }
+      }
+    }
     this.syncButtonActiveClasses();
   };
 
@@ -431,7 +441,7 @@ export class Hud {
     this.cb.onUnlockAudio();
     const action = this.hitTestDpad(e.clientX, e.clientY);
     if (action) {
-      this.pointerActions.set(e.pointerId, action);
+      this.pointerActions.set(e.pointerId, { action, type: e.pointerType || 'mouse' });
       this.syncButtonActiveClasses();
     }
   };
@@ -439,21 +449,22 @@ export class Hud {
   private readonly onJumpPointerDown = (e: PointerEvent): void => {
     e.preventDefault();
     this.cb.onUnlockAudio();
-    this.pointerActions.set(e.pointerId, 'jump');
+    this.pointerActions.set(e.pointerId, { action: 'jump', type: e.pointerType || 'mouse' });
     this.syncButtonActiveClasses();
   };
 
   private readonly onWindowPointerMove = (e: PointerEvent): void => {
     const prev = this.pointerActions.get(e.pointerId);
     if (!prev) return;
-    if (prev === 'left' || prev === 'right') {
+    const type = e.pointerType || prev.type;
+    if (prev.action === 'left' || prev.action === 'right') {
       const next = this.hitTestDpad(e.clientX, e.clientY);
       if (next) {
-        this.pointerActions.set(e.pointerId, next);
+        this.pointerActions.set(e.pointerId, { action: next, type });
       } else {
         this.pointerActions.delete(e.pointerId);
       }
-    } else if (prev === 'jump' && !this.hitTestJump(e.clientX, e.clientY)) {
+    } else if (prev.action === 'jump' && !this.hitTestJump(e.clientX, e.clientY)) {
       this.pointerActions.delete(e.pointerId);
     }
     this.syncButtonActiveClasses();
@@ -577,10 +588,10 @@ export class Hud {
       else if (action === 'right') right = true;
       else if (action === 'jump') jump = true;
     }
-    for (const action of this.pointerActions.values()) {
-      if (action === 'left') left = true;
-      else if (action === 'right') right = true;
-      else if (action === 'jump') jump = true;
+    for (const entry of this.pointerActions.values()) {
+      if (entry.action === 'left') left = true;
+      else if (entry.action === 'right') right = true;
+      else if (entry.action === 'jump') jump = true;
     }
 
     return { left, right, jump, down };
@@ -611,6 +622,14 @@ export class Hud {
   }
 
   setShopOpen(open: boolean, shop?: Save): void {
+    if (open) {
+      const hadActiveTouch =
+        this.touchActions.size > 0 ||
+        Array.from(this.pointerActions.values()).some((entry) => entry.type === 'touch');
+      this.shopOpenedAt = hadActiveTouch ? performance.now() : 0;
+    } else {
+      this.shopOpenedAt = 0;
+    }
     this.shopOverlay.classList.toggle('is-hidden', !open);
     this.controlsLayer.classList.toggle('is-hidden', open);
     if (open) {

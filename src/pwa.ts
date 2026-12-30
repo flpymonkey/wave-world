@@ -14,9 +14,5 @@ export function registerServiceWorker(): void {
     });
   };
 
-  if (document.readyState === 'complete') {
-    register();
-  } else {
-    window.addEventListener('load', register, { once: true });
-  }
+  register();
 }

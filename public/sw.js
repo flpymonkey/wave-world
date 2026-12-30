@@ -62,6 +62,7 @@ async function sliceCachedRange(cachedResponse, rangeHeader) {
   }
 
   const headers = new Headers(cachedResponse.headers);
+  headers.delete('Content-Encoding');
   headers.set('Accept-Ranges', 'bytes');
   headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
   headers.set('Content-Length', String(end - start + 1));
@@ -107,7 +108,7 @@ async function handleStatic(request, url) {
     return fetch(request);
   }
 
-  const cached = await cache.match(request);
+  const cached = (await cache.match(request)) || (await cache.match(url.pathname));
   if (cached) return cached;
 
   const response = await fetch(request);
@@ -117,13 +118,84 @@ async function handleStatic(request, url) {
   return response;
 }
 
+async function cacheInBatches(cache, urls, batchSize) {
+  for (let i = 0; i < urls.length; i += batchSize) {
+    const slice = urls.slice(i, i + batchSize);
+    await Promise.allSettled(slice.map((url) => cache.add(url)));
+  }
+}
+
+function extractBundleAssetPaths(html) {
+  const found = new Set();
+  const re = /(?:src|href)=["'](\.?\/assets\/[^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const normalized = m[1].startsWith('./') ? m[1].slice(1) : m[1];
+    if (normalized.startsWith('/assets/')) {
+      found.add(normalized);
+    }
+  }
+  return Array.from(found);
+}
+
+async function precacheEverything() {
+  const cache = await caches.open(CACHE_NAME);
+
+  // 1. Fetch & store index.html plus its Vite-hashed JS/CSS bundles.
+  let bundlePaths = [];
+  try {
+    const indexRes = await fetch('/index.html', { cache: 'no-cache' });
+    if (isStorableResponse(indexRes)) {
+      const html = await indexRes.clone().text();
+      await cache.put('/index.html', indexRes.clone());
+      await cache.put('/', indexRes);
+      bundlePaths = extractBundleAssetPaths(html);
+    }
+  } catch {
+    // Fallback to CORE_ASSETS below if direct fetch fails.
+  }
+
+  // 2. Core shell + Vite bundles + manifests + icons.
+  const coreSet = new Set([...CORE_ASSETS, '/art/manifest.json', ...bundlePaths]);
+  await cacheInBatches(cache, Array.from(coreSet), 8);
+
+  // 3. Art PNGs listed in /art/manifest.json.
+  try {
+    const artManifestRes = await cache.match('/art/manifest.json');
+    if (artManifestRes) {
+      const artManifest = await artManifestRes.json();
+      const artUrls = Object.keys(artManifest).map((k) => {
+        const entry = artManifest[k];
+        const stem = typeof entry === 'string' ? entry : entry && entry.key ? entry.key : k;
+        return `/art/${stem}.png`;
+      });
+      await cacheInBatches(cache, Array.from(new Set(artUrls)), 16);
+    }
+  } catch {
+    // Tolerate missing art manifest.
+  }
+
+  // 4. Dual-format audio files referenced by /data/level.json (skip unused title music).
+  try {
+    const levelRes = await cache.match('/data/level.json');
+    if (levelRes) {
+      const level = await levelRes.json();
+      const stems = new Set(Object.values(level.audioMap || {}));
+      stems.delete('wave-happy-song');
+      const audioUrls = [];
+      for (const stem of stems) {
+        audioUrls.push(`/audio/${stem}.m4a`);
+        audioUrls.push(`/audio/${stem}.ogg`);
+      }
+      await cacheInBatches(cache, audioUrls, 8);
+    }
+  } catch {
+    // Tolerate missing audio manifest.
+  }
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => Promise.allSettled(CORE_ASSETS.map((asset) => cache.add(asset))))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(precacheEverything().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

@@ -16,7 +16,6 @@ import {
   getWorldBounds,
   inferPickupKind,
   isPlayerEntity,
-  pairKey,
   shouldEnableOneWayContact,
   syncEntityStateFromBody,
   type EntityRuntime,
@@ -90,7 +89,10 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
   const chasingWaveRuntimes: EntityRuntime[] = [];
   const killChildLinks: Array<{ runtime: EntityRuntime; parent: EntityRuntime }> = [];
   const activateWhenRenderRuntimes: EntityRuntime[] = [];
-  const ignoredPairs = new Set<string>();
+  const ignoredPairs = new Set<number>();
+  const numPairKey = (a: number, b: number): number => (a < b ? a * 1_000_000 + b : b * 1_000_000 + a);
+  const tmpVel = new planck.Vec2(0, 0);
+  const zeroVec = new planck.Vec2(0, 0);
 
   let playerRuntime: EntityRuntime | null = null;
 
@@ -274,12 +276,12 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
   for (const rt of runtimes) {
     if (rt.def.ignoreIds) {
       for (const otherId of rt.def.ignoreIds) {
-        ignoredPairs.add(pairKey(rt.def.id, otherId));
+        ignoredPairs.add(numPairKey(rt.def.id, otherId));
       }
     }
     if (rt.isWaveBit) {
       for (const cw of chasingWaveRuntimes) {
-        ignoredPairs.add(pairKey(rt.def.id, cw.def.id));
+        ignoredPairs.add(numPairKey(rt.def.id, cw.def.id));
       }
     }
     if (rt.isKillZone && rt.def.parentId !== undefined) {
@@ -293,6 +295,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       }
     }
   }
+  const waveBitLastVy = new Float64Array(waveBitRuntimes.length);
 
   const playerController = new PlayerController(
     playerRuntime?.body ?? null,
@@ -324,10 +327,10 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
 
   function stopChasingWaves(): void {
     for (const cw of chasingWaveRuntimes) {
-      if (cw.body) cw.body.setLinearVelocity(new planck.Vec2(0, 0));
+      if (cw.body) cw.body.setLinearVelocity(zeroVec);
     }
     for (const link of killChildLinks) {
-      if (link.runtime.body) link.runtime.body.setLinearVelocity(new planck.Vec2(0, 0));
+      if (link.runtime.body) link.runtime.body.setLinearVelocity(zeroVec);
     }
   }
 
@@ -354,7 +357,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
     const mB = fB.getUserData() as FixtureMeta | null;
     if (!mA || !mB) return;
 
-    if (ignoredPairs.has(pairKey(mA.entityId, mB.entityId))) {
+    if (ignoredPairs.size > 0 && ignoredPairs.has(numPairKey(mA.entityId, mB.entityId))) {
       contact.setEnabled(false);
       return;
     }
@@ -386,7 +389,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
     const mB = fB.getUserData() as FixtureMeta | null;
     if (!mA || !mB) return;
 
-    if (ignoredPairs.has(pairKey(mA.entityId, mB.entityId))) return;
+    if (ignoredPairs.size > 0 && ignoredPairs.has(numPairKey(mA.entityId, mB.entityId))) return;
 
     // Foot sensor grounding
     if (mA.isFootSensor && !mB.isPlayer) footContacts.add(fB);
@@ -502,12 +505,39 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       // 3. Wave controllers (pure JS structs)
       stepWaveControllers(waveControllers, FIXED_DT, waveParams.controllerSpeed);
 
-      // 4. Wavebits kinematic vertical velocities
-      for (const wb of waveBitRuntimes) {
+      // 4. Wavebits kinematic vertical velocities (scoped to active range when viewBounds provided)
+      let wbMinX = -Infinity;
+      let wbMaxX = Infinity;
+      if (viewBounds) {
+        let minChasingX = Infinity;
+        let maxChasingX = -Infinity;
+        for (let i = 0; i < chasingWaveRuntimes.length; i++) {
+          const cw = chasingWaveRuntimes[i];
+          if (cw.state.alive) {
+            if (cw.prevChasingX < minChasingX) minChasingX = cw.prevChasingX;
+            if (cw.prevChasingX > maxChasingX) maxChasingX = cw.prevChasingX;
+          }
+        }
+        wbMinX = Math.min(viewBounds.minX, minChasingX) - 65;
+        wbMaxX = Math.max(viewBounds.maxX, maxChasingX) + 65;
+      }
+      for (let i = 0; i < waveBitRuntimes.length; i++) {
+        const wb = waveBitRuntimes[i];
         if (!wb.body || !wb.state.alive) continue;
         const pos = wb.body.getPosition();
+        if (pos.x < wbMinX || pos.x > wbMaxX) {
+          if (waveBitLastVy[i] !== 0) {
+            wb.body.setLinearVelocity(zeroVec);
+            waveBitLastVy[i] = 0;
+          }
+          continue;
+        }
         const vy = computeWaveBitVy(pos.x, pos.y, waveControllers, waveParams);
-        wb.body.setLinearVelocity(new planck.Vec2(0, vy));
+        if (Math.abs(vy - waveBitLastVy[i]) > 1e-4 || Math.abs(vy) > 1e-4) {
+          tmpVel.set(0, vy);
+          wb.body.setLinearVelocity(tmpVel);
+          waveBitLastVy[i] = vy;
+        }
       }
 
       // 5. Chasing waves & synced child killcolliders
@@ -515,12 +545,14 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
         if (!cw.body || !cw.state.alive || !cw.def.chasingWave) continue;
         const vx = cw.def.chasingWave.vx;
         const vy = cw.def.chasingWave.vyAmp * Math.sin(totTime);
-        cw.body.setLinearVelocity(new planck.Vec2(vx, vy));
+        tmpVel.set(vx, vy);
+        cw.body.setLinearVelocity(tmpVel);
       }
       for (const link of killChildLinks) {
         if (!link.runtime.body || !link.parent.body || !link.runtime.state.alive) continue;
         const parentVel = link.parent.body.getLinearVelocity();
-        link.runtime.body.setLinearVelocity(new planck.Vec2(parentVel.x, parentVel.y));
+        tmpVel.set(parentVel.x, parentVel.y);
+        link.runtime.body.setLinearVelocity(tmpVel);
       }
 
       // 6. Player timers, input motion, jump, self-righting & crush damage
@@ -539,8 +571,8 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       pendingHazardIds = [];
       pendingShopOpen = false;
 
-      // 7. Step Box2D world
-      world.step(FIXED_DT, 8, 3);
+      // 7. Step Box2D world (6 velocity / 2 position iterations for smooth mobile 60 FPS)
+      world.step(FIXED_DT, 6, 2);
 
       // 8. Drain post-step mutation queues safely outside world.step
       // 8a. Pickups first (so shield picked up on same step protects against hazard!)
