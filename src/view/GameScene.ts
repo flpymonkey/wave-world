@@ -18,7 +18,7 @@ import {
   type ViewBounds,
 } from '../sim';
 import type { AudioManager } from './audio';
-import type { Hud } from './Hud';
+import type { Hud, LevelId } from './Hud';
 
 const DEG_TO_RAD = Math.PI / 180;
 const CULL_PAD_X = 12;
@@ -68,6 +68,8 @@ export type WaveWorldDebugHandle = {
   getStepCount: () => number;
   isPaused: () => boolean;
   getInput: () => Input;
+  getLevelId: () => LevelId;
+  switchLevel: (id: LevelId) => Promise<void>;
 };
 
 declare global {
@@ -135,14 +137,17 @@ export type GameSceneOptions = {
   hud: Hud;
   onProgress?: (fraction: number, status: string) => void;
   onReady?: () => void;
+  onSwitchLevel?: (id: LevelId) => Promise<void>;
 };
 
 export class GameScene extends Phaser.Scene {
-  private readonly level: LevelData;
+  private level: LevelData;
+  private texPrefix = '';
   private readonly audio: AudioManager;
   private readonly hud: Hud;
   private readonly onProgress?: (fraction: number, status: string) => void;
   private readonly onReady?: () => void;
+  private readonly onSwitchLevel?: (id: LevelId) => Promise<void>;
 
   private sim!: Sim;
   private visuals: EntityVisual[] = [];
@@ -182,19 +187,66 @@ export class GameScene extends Phaser.Scene {
     this.hud = options.hud;
     this.onProgress = options.onProgress;
     this.onReady = options.onReady;
+    this.onSwitchLevel = options.onSwitchLevel;
+    this.updateTexPrefix();
   }
 
+  private updateTexPrefix(): void {
+    this.texPrefix = this.level.id && this.level.id !== 'level1' ? `${this.level.id}:` : '';
+  }
+
+  private texKey(rawKey: string): string {
+    return `${this.texPrefix}${rawKey}`;
+  }
+
+  private stripTexPrefix(key: string): string {
+    return this.texPrefix && key.startsWith(this.texPrefix)
+      ? key.slice(this.texPrefix.length)
+      : key;
+  }
+
+  private animKey(clip: string): string {
+    return `${this.texPrefix}${clip}`;
+  }
+
+  getLevelId(): LevelId {
+    return this.level.id === 'level2' ? 'level2' : 'level1';
+  }
+
+  init(data?: { level?: LevelData }): void {
+    if (data?.level) {
+      this.level = data.level;
+    }
+    this.updateTexPrefix();
+    this.initialized = false;
+    this.shopOpenedOnce = false;
+    this.accumulator = 0;
+    this.stepCount = 0;
+    this.lastPlayerAnimState = null;
+    this.prevCamX = null;
+  }
+
+  private readonly onLoadProgress = (value: number): void => {
+    this.onProgress?.(0.25 + value * 0.72, `Loading sprites… ${Math.round(value * 100)}%`);
+  };
+
   preload(): void {
+    const artBase = this.level.artBasePath || './art';
     const keys = this.collectTextureKeys();
+    let queued = 0;
     for (const key of keys) {
-      if (!this.textures.exists(key)) {
-        this.load.image(key, `./art/${key}.png`);
+      const namespacedKey = this.texKey(key);
+      if (!this.textures.exists(namespacedKey)) {
+        this.load.image(namespacedKey, `${artBase}/${key}.png`);
+        queued += 1;
       }
     }
+    if (queued === 0) {
+      this.onProgress?.(0.95, 'Preparing scene…');
+    }
 
-    this.load.on('progress', (value: number) => {
-      this.onProgress?.(0.25 + value * 0.72, `Loading sprites… ${Math.round(value * 100)}%`);
-    });
+    this.load.off('progress', this.onLoadProgress);
+    this.load.on('progress', this.onLoadProgress);
   }
 
   private collectTextureKeys(): Set<string> {
@@ -224,7 +276,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor('#314D79');
+    const bgColor = this.level.themeBgColor || '#314D79';
+    this.cameras.main.setBackgroundColor(bgColor);
+    const container = document.getElementById('game-container');
+    if (container) {
+      container.style.backgroundColor = bgColor;
+    }
+
     this.parallaxSmoothing = this.level.parallaxSmoothing ?? 0.5;
     this.viewportCssH = getViewportCssSize().cssH;
     this.viewWorldH = 2 * this.computeEffectiveHalfHeight(this.viewportCssH);
@@ -257,6 +315,7 @@ export class GameScene extends Phaser.Scene {
 
     // Sync initial frame before dismissing loading screen so first paint is complete.
     this.syncCameraAndVisuals(false);
+    this.hud.setActiveLevel(this.getLevelId());
     this.hud.setShopOpen(false);
     this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
     postNativeMessage({ type: 'ready', save: cloneSave(this.sim.shop) });
@@ -268,16 +327,18 @@ export class GameScene extends Phaser.Scene {
   private buildAnimations(): void {
     if (!this.level.animations) return;
     for (const [name, clip] of Object.entries(this.level.animations)) {
-      if (this.anims.exists(name)) continue;
+      const namespacedAnim = this.animKey(name);
+      if (this.anims.exists(namespacedAnim)) continue;
       const frames: Phaser.Types.Animations.AnimationFrame[] = [];
       for (const frame of clip.frames) {
-        if (this.textures.exists(frame.sprite)) {
-          frames.push({ key: frame.sprite });
+        const frameTexKey = this.texKey(frame.sprite);
+        if (this.textures.exists(frameTexKey)) {
+          frames.push({ key: frameTexKey });
         }
       }
       if (frames.length === 0) continue;
       this.anims.create({
-        key: name,
+        key: namespacedAnim,
         frames,
         frameRate: clip.sampleRate > 0 ? clip.sampleRate : 12,
         repeat: clip.loop ? -1 : 0,
@@ -298,8 +359,8 @@ export class GameScene extends Phaser.Scene {
       obj.setDisplaySize(this.playerBaseW, this.playerBaseH);
       return;
     }
-    const texKey = obj.texture?.key ?? '';
-    if (EXACT_WORLD_AR_KEYS.has(texKey) || (meta.key && EXACT_WORLD_AR_KEYS.has(meta.key))) {
+    const rawTexKey = this.stripTexPrefix(obj.texture?.key ?? '');
+    if (EXACT_WORLD_AR_KEYS.has(rawTexKey) || (meta.key && EXACT_WORLD_AR_KEYS.has(meta.key))) {
       obj.setDisplaySize(meta.w, meta.h);
       return;
     }
@@ -328,8 +389,9 @@ export class GameScene extends Phaser.Scene {
       }
 
       const meta = ent.sprite;
-      const spriteKey = meta?.key;
-      if (ent.isShopUi || !meta || !spriteKey) continue;
+      const rawSpriteKey = meta?.key;
+      if (ent.isShopUi || !meta || !rawSpriteKey) continue;
+      const spriteKey = this.texKey(rawSpriteKey);
       if (!this.textures.exists(spriteKey)) continue;
 
       if (ent.parallaxScale && ent.parallaxScale !== 0) {
@@ -341,7 +403,8 @@ export class GameScene extends Phaser.Scene {
         this.playerBaseH = meta.h;
       }
 
-      const hasAnim = Boolean(ent.animClip && this.anims.exists(ent.animClip));
+      const animName = ent.animClip ? this.animKey(ent.animClip) : '';
+      const hasAnim = Boolean(animName && this.anims.exists(animName));
       const obj: DisplayObj = hasAnim
         ? this.add.sprite(ent.x, -ent.y, spriteKey)
         : this.add.image(ent.x, -ent.y, spriteKey);
@@ -361,17 +424,18 @@ export class GameScene extends Phaser.Scene {
         obj.setAlpha(meta.alpha);
       }
 
-      if (hasAnim && ent.animClip && obj instanceof Phaser.GameObjects.Sprite) {
+      if (hasAnim && ent.animClip && animName && obj instanceof Phaser.GameObjects.Sprite) {
         const speed = ent.animSpeed ?? 1;
         if (speed === 0) {
           // Hold frame 0 for frozen animations (e.g. chasing wave id=419).
           const clip = this.level.animations?.[ent.animClip];
-          const firstKey = clip?.frames[0]?.sprite;
+          const firstRawKey = clip?.frames[0]?.sprite;
+          const firstKey = firstRawKey ? this.texKey(firstRawKey) : '';
           if (firstKey && this.textures.exists(firstKey)) {
             obj.setTexture(firstKey);
           }
         } else {
-          obj.play(ent.animClip);
+          obj.play(animName);
           obj.anims.timeScale = speed;
         }
         this.applyWorldDisplaySize(obj, meta, ent.kind);
@@ -397,16 +461,22 @@ export class GameScene extends Phaser.Scene {
         this.playerBaseH = meta.h;
         this.playerSprites = {
           run: spriteKey,
-          jump: ent.playerSprites?.jump ?? spriteKey,
-          falling: ent.playerSprites?.falling ?? spriteKey,
-          idle: ent.playerSprites?.return ?? spriteKey,
+          jump: this.texKey(ent.playerSprites?.jump ?? rawSpriteKey),
+          falling: this.texKey(ent.playerSprites?.falling ?? rawSpriteKey),
+          idle: this.texKey(ent.playerSprites?.return ?? rawSpriteKey),
         };
         this.lastPlayerAnimState = null;
 
         if (ent.auraSprites) {
           for (const aura of ent.auraSprites) {
-            if (!aura.sprite.key || !this.textures.exists(aura.sprite.key)) continue;
-            const auraImg = this.add.image(ent.x + AURA_OFFSET_X, -(ent.y + AURA_OFFSET_Y), aura.sprite.key);
+            if (!aura.sprite.key) continue;
+            const auraTexKey = this.texKey(aura.sprite.key);
+            if (!this.textures.exists(auraTexKey)) continue;
+            const auraImg = this.add.image(
+              ent.x + AURA_OFFSET_X,
+              -(ent.y + AURA_OFFSET_Y),
+              auraTexKey,
+            );
             auraImg.setOrigin(0.5, 0.5);
             auraImg.setDisplaySize(
               aura.sprite.w || AURA_WORLD_SIZE,
@@ -446,16 +516,18 @@ export class GameScene extends Phaser.Scene {
       v.obj.setAlpha(v.spriteMeta.alpha ?? 1);
       v.obj.setRotation(-(next.rotationDeg ?? 0) * DEG_TO_RAD);
       if (v.isAnimated && next.animClip && v.obj instanceof Phaser.GameObjects.Sprite) {
+        const animName = this.animKey(next.animClip);
         const speed = next.animSpeed ?? 1;
         if (speed === 0) {
           v.obj.anims.stop();
           const clip = this.level.animations?.[next.animClip];
-          const firstKey = clip?.frames[0]?.sprite;
+          const firstRawKey = clip?.frames[0]?.sprite;
+          const firstKey = firstRawKey ? this.texKey(firstRawKey) : '';
           if (firstKey && this.textures.exists(firstKey)) {
             v.obj.setTexture(firstKey);
           }
         } else {
-          v.obj.play(next.animClip, true);
+          v.obj.play(animName, true);
           v.obj.anims.timeScale = speed;
         }
         this.applyWorldDisplaySize(v.obj, v.spriteMeta, next.kind);
@@ -530,6 +602,9 @@ export class GameScene extends Phaser.Scene {
       getStepCount: () => this.stepCount,
       isPaused: () => this.paused,
       getInput: () => this.hud.getInput(),
+      getLevelId: () => this.getLevelId(),
+      switchLevel: (id: LevelId) =>
+        this.onSwitchLevel ? this.onSwitchLevel(id) : Promise.resolve(),
     };
   }
 
@@ -759,8 +834,9 @@ export class GameScene extends Phaser.Scene {
         if (this.lastPlayerAnimState !== 'run') {
           this.lastPlayerAnimState = 'run';
           sprite.setOrigin(0.5, 0.5);
-          if (this.anims.exists('humanAnim')) {
-            sprite.play('humanAnim', true);
+          const runAnimKey = this.animKey('humanAnim');
+          if (this.anims.exists(runAnimKey)) {
+            sprite.play(runAnimKey, true);
           } else {
             sprite.setTexture(this.playerSprites.run);
           }
@@ -802,6 +878,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private cleanupListeners(): void {
+    this.events.off(Phaser.Scenes.Events.SHUTDOWN, this.cleanupListeners, this);
+    this.events.off(Phaser.Scenes.Events.DESTROY, this.cleanupListeners, this);
+    this.load.off('progress', this.onLoadProgress);
     this.scale.off('resize', this.handleResize, this);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     window.removeEventListener('blur', this.onWindowBlur);

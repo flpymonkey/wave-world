@@ -2,9 +2,16 @@ import './style.css';
 import Phaser from 'phaser';
 import type { LevelData } from './data/types';
 import { registerServiceWorker } from './pwa';
+import { save } from './sim';
 import { AudioManager } from './view/audio';
 import { GameScene } from './view/GameScene';
-import { Hud } from './view/Hud';
+import {
+  Hud,
+  LEVELS,
+  loadSelectedLevel,
+  saveSelectedLevel,
+  type LevelId,
+} from './view/Hud';
 
 function setLoadingProgress(fraction: number, status: string): void {
   const bar = document.getElementById('loading-bar');
@@ -14,6 +21,14 @@ function setLoadingProgress(fraction: number, status: string): void {
   }
   if (label) {
     label.textContent = status;
+  }
+}
+
+function showLoadingScreen(status: string): void {
+  setLoadingProgress(0.25, status);
+  const screen = document.getElementById('loading-screen');
+  if (screen) {
+    screen.classList.remove('is-hidden');
   }
 }
 
@@ -41,6 +56,27 @@ function getBackingBufferSize(): { width: number; height: number } {
   };
 }
 
+function safeLocalStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchLevelData(id: LevelId, cache: Map<LevelId, LevelData>): Promise<LevelData> {
+  const cached = cache.get(id);
+  if (cached) return cached;
+  const meta = LEVELS[id];
+  const res = await fetch(meta.url);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as LevelData;
+  cache.set(id, data);
+  return data;
+}
+
 async function boot(): Promise<void> {
   registerServiceWorker();
 
@@ -49,14 +85,13 @@ async function boot(): Promise<void> {
     throw new Error('Missing #hud-root container');
   }
 
-  setLoadingProgress(0.1, 'Loading level data…');
+  const levelCache = new Map<LevelId, LevelData>();
+  const initialLevelId = loadSelectedLevel();
+
+  setLoadingProgress(0.1, `Loading ${LEVELS[initialLevelId].title}…`);
   let level: LevelData;
   try {
-    const res = await fetch('./data/level.json');
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    level = (await res.json()) as LevelData;
+    level = await fetchLevelData(initialLevelId, levelCache);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Network error';
     setLoadingProgress(1, `Failed to load level (${message}). Refresh to retry.`);
@@ -67,11 +102,55 @@ async function boot(): Promise<void> {
   const audio = new AudioManager(level.audioMap);
 
   let sceneRef: GameScene | null = null;
+  let switchInFlight = false;
+  let resumeAudioAfterSwitch = false;
+
+  const switchLevel = async (targetId: LevelId): Promise<void> => {
+    const normalized: LevelId = targetId === 'level2' ? 'level2' : 'level1';
+    if (!sceneRef || switchInFlight) return;
+    switchInFlight = true;
+    try {
+      if (window.__sim?.shop) {
+        save(safeLocalStorage(), window.__sim.shop);
+      }
+      saveSelectedLevel(normalized);
+      showLoadingScreen(`Loading ${LEVELS[normalized].title}…`);
+
+      const nextLevel = await fetchLevelData(normalized, levelCache);
+      const nextBg = nextLevel.themeBgColor || '#314D79';
+      const container = document.getElementById('game-container');
+      if (container) {
+        container.style.backgroundColor = nextBg;
+      }
+
+      resumeAudioAfterSwitch = true;
+      sceneRef.scene.restart({ level: nextLevel });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Network error';
+      setLoadingProgress(1, `Failed to load ${LEVELS[normalized].title} (${message}).`);
+      window.setTimeout(() => {
+        hideLoadingScreen();
+      }, 1500);
+      switchInFlight = false;
+    }
+  };
+
   const hud = new Hud(hudRoot, {
     onUnlockAudio: () => audio.unlock(),
     onToggleMute: () => audio.toggleMute(),
     onBuyUpgrade: (item) => (sceneRef ? sceneRef.buyUpgrade(item) : false),
-    onExitShop: () => sceneRef?.restartRun(),
+    onExitShop: (selectedLevel) => {
+      if (!sceneRef) return;
+      const targetId = selectedLevel ?? hud.getSelectedLevel();
+      if (targetId !== sceneRef.getLevelId()) {
+        void switchLevel(targetId);
+      } else {
+        sceneRef.restartRun();
+      }
+    },
+    onSwitchLevel: (id) => {
+      void switchLevel(id);
+    },
     isPaused: () => {
       if (sceneRef) return sceneRef.isPaused();
       const { cssW, cssH } = getViewportSize();
@@ -81,14 +160,27 @@ async function boot(): Promise<void> {
   });
 
   const initialVp = getViewportSize();
+  hud.setActiveLevel(initialLevelId);
   hud.setPortrait(initialVp.cssH > initialVp.cssW);
+
+  const initialBg = level.themeBgColor || '#314D79';
+  const container = document.getElementById('game-container');
+  if (container) {
+    container.style.backgroundColor = initialBg;
+  }
 
   const scene = new GameScene({
     level,
     audio,
     hud,
     onProgress: setLoadingProgress,
+    onSwitchLevel: switchLevel,
     onReady: () => {
+      switchInFlight = false;
+      if (resumeAudioAfterSwitch) {
+        resumeAudioAfterSwitch = false;
+        audio.onRunStart();
+      }
       hideLoadingScreen();
     },
   });
@@ -98,7 +190,7 @@ async function boot(): Promise<void> {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game-container',
-    backgroundColor: '#314D79',
+    backgroundColor: initialBg,
     render: {
       antialias: true,
       roundPixels: false,

@@ -356,6 +356,48 @@ body,
   border-color: rgba(255, 213, 74, 0.55);
 }
 
+.hud-level-btn {
+  pointer-events: auto;
+  touch-action: manipulation;
+  gap: 6px;
+  min-height: 40px;
+  padding: 5px 11px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border-color: rgba(125, 211, 252, 0.6);
+  background: rgba(11, 25, 44, 0.78);
+  color: #e0f2fe;
+  cursor: pointer;
+  transition: transform 90ms ease, background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.hud-level-btn:active {
+  transform: scale(0.94);
+}
+
+.hud-level-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+  flex-shrink: 0;
+}
+
+.hud-level-btn.is-volcanic {
+  border-color: rgba(251, 146, 60, 0.88);
+  background: rgba(67, 20, 7, 0.82);
+  color: #ffedd5;
+}
+
+.hud-level-btn.is-volcanic .hud-level-dot {
+  background: #fb923c;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.9);
+}
+
 .hud-coin-icon {
   width: 18px;
   height: 18px;
@@ -641,6 +683,63 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.shop-level-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.shop-level-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 90ms ease;
+}
+
+.shop-level-btn:active {
+  transform: scale(0.97);
+}
+
+.shop-level-btn.is-active {
+  background: rgba(14, 116, 144, 0.45);
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #f0f9ff;
+}
+
+.shop-level-btn.is-volcanic.is-active {
+  background: rgba(154, 52, 18, 0.56);
+  border-color: rgba(251, 146, 60, 0.92);
+  color: #ffedd5;
+}
+
+.shop-level-btn .hud-level-dot {
+  width: 7px;
+  height: 7px;
+}
+
+.shop-level-btn.is-volcanic .hud-level-dot {
+  background: #fb923c;
+  box-shadow: 0 0 8px rgba(249, 115, 22, 0.9);
+}
+
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -826,6 +925,12 @@ body,
     padding: 4px 10px;
   }
 
+  .hud-level-btn {
+    min-height: 40px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
   .hud-health {
     min-width: 138px;
   }
@@ -846,8 +951,14 @@ body,
   }
 
   .shop-panel {
-    gap: 8px;
-    padding: 10px 14px;
+    gap: 7px;
+    padding: 9px 14px;
+  }
+
+  .shop-level-btn {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 11.5px;
   }
 
   .shop-title {
@@ -855,18 +966,18 @@ body,
   }
 
   .shop-card {
-    min-height: 128px;
+    min-height: 122px;
     gap: 4px;
     padding: 6px 6px 8px;
   }
 
   .shop-card-art {
-    width: 54px;
-    height: 65px;
+    width: 50px;
+    height: 60px;
   }
 
   .shop-exit-btn {
-    min-height: 48px;
+    min-height: 46px;
     padding: 4px 16px;
   }
 }

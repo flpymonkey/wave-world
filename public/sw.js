@@ -1,11 +1,13 @@
-/* WaveWorld offline-capable Service Worker (cache name: waveworld-v2) */
-const CACHE_NAME = 'waveworld-v2';
+/* WaveWorld offline-capable Service Worker (cache name: waveworld-v3) */
+const CACHE_NAME = 'waveworld-v3';
 
 const CORE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
   '/data/level.json',
+  '/data/level2.json',
+  '/art/level2/manifest.json',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
@@ -173,6 +175,22 @@ async function precacheEverything() {
     }
   } catch {
     // Tolerate missing art manifest.
+  }
+
+  // 3b. Level 2 art PNGs listed in /art/level2/manifest.json.
+  try {
+    const l2ManifestRes = await cache.match('/art/level2/manifest.json');
+    if (l2ManifestRes) {
+      const l2Manifest = await l2ManifestRes.json();
+      const l2Urls = Object.keys(l2Manifest).map((k) => {
+        const entry = l2Manifest[k];
+        const stem = typeof entry === 'string' ? entry : entry && entry.key ? entry.key : k;
+        return `/art/level2/${stem}.png`;
+      });
+      await cacheInBatches(cache, Array.from(new Set(l2Urls)), 16);
+    }
+  } catch {
+    // Tolerate missing Level 2 art manifest.
   }
 
   // 4. Dual-format audio files referenced by /data/level.json (skip unused title music).

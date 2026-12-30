@@ -149,6 +149,12 @@ export type LevelData = {
   waveControllers: WaveControllerData[];
   entities: Entity[];
 
+  // Optional multi-level metadata
+  id?: string;
+  name?: string;
+  artBasePath?: string;
+  themeBgColor?: string;
+
   // Optional rich metadata populated by tools/convert.ts
   waveParams?: WaveParams;
   layerCollisionMatrix?: number[];

@@ -29,11 +29,51 @@ const SHOP_META: Record<
   },
 };
 
+export type LevelId = 'level1' | 'level2';
+
+export const LEVEL_STORAGE_KEY = 'waveworld_level_v1';
+
+export const LEVELS: Record<
+  LevelId,
+  { id: LevelId; label: string; title: string; url: string }
+> = {
+  level1: {
+    id: 'level1',
+    label: 'L1 · Coastal',
+    title: 'Coastal Escape',
+    url: './data/level.json',
+  },
+  level2: {
+    id: 'level2',
+    label: 'L2 · Volcanic',
+    title: 'Volcanic Lagoon',
+    url: './data/level2.json',
+  },
+};
+
+export function loadSelectedLevel(): LevelId {
+  try {
+    const raw = window.localStorage.getItem(LEVEL_STORAGE_KEY);
+    return raw === 'level2' ? 'level2' : 'level1';
+  } catch {
+    return 'level1';
+  }
+}
+
+export function saveSelectedLevel(id: LevelId): void {
+  try {
+    window.localStorage.setItem(LEVEL_STORAGE_KEY, id === 'level2' ? 'level2' : 'level1');
+  } catch {
+    // Ignore storage failures in private browsing modes.
+  }
+}
+
 export type HudCallbacks = {
   onUnlockAudio: () => void;
   onToggleMute: () => boolean;
   onBuyUpgrade: (item: ShopItem) => boolean;
-  onExitShop: () => void;
+  onExitShop: (selectedLevel?: LevelId) => void;
+  onSwitchLevel?: (id: LevelId) => void;
   isPaused: () => boolean;
   isShopOpen: () => boolean;
 };
@@ -51,6 +91,8 @@ export class Hud {
   private readonly btnRight: HTMLButtonElement;
   private readonly btnJump: HTMLButtonElement;
   private readonly btnMute: HTMLButtonElement;
+  private readonly btnLevelToggle: HTMLButtonElement;
+  private readonly levelToggleText: HTMLElement;
 
   private readonly healthFill: HTMLElement;
   private readonly healthText: HTMLElement;
@@ -71,6 +113,7 @@ export class Hud {
   private readonly shopCoinsText: HTMLElement;
   private readonly shopStatusText: HTMLElement;
   private readonly shopExitBtn: HTMLButtonElement;
+  private readonly shopLevelButtons: Record<LevelId, HTMLButtonElement>;
   private readonly shopCards: Record<
     ShopItem,
     {
@@ -89,6 +132,8 @@ export class Hud {
   private kbJump = false;
   private kbDown = false;
 
+  private activeLevelId: LevelId = loadSelectedLevel();
+  private pendingLevelId: LevelId = this.activeLevelId;
   private shopSelection: ShopSelection = 'jump';
   private shopOpenedAt = 0;
   private lastShopState: Save = { coins: 0, bought: { jump: 0, health: 0, speed: 0 } };
@@ -110,6 +155,8 @@ export class Hud {
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
     this.root = root;
     this.cb = callbacks;
+
+    const initialMeta = LEVELS[this.activeLevelId];
 
     this.root.innerHTML = `
       <div class="hud-top">
@@ -152,6 +199,15 @@ export class Hud {
         </div>
 
         <div class="hud-group hud-group-right">
+          <button
+            type="button"
+            class="hud-pill hud-level-btn${this.activeLevelId === 'level2' ? ' is-volcanic' : ''}"
+            data-testid="level-toggle"
+            aria-label="Switch level"
+          >
+            <span class="hud-level-dot" aria-hidden="true"></span>
+            <span id="hud-level-text">${initialMeta.label}</span>
+          </button>
           <div class="hud-pill hud-coins" data-testid="hud-coins" aria-label="Coins">
             <span class="hud-coin-icon" aria-hidden="true"></span>
             <span id="hud-coins-text">0</span>
@@ -229,6 +285,27 @@ export class Hud {
             </div>
           </div>
 
+          <div class="shop-level-bar" role="group" aria-label="Select level">
+            <button
+              type="button"
+              class="shop-level-btn${this.pendingLevelId === 'level1' ? ' is-active' : ''}"
+              data-testid="select-level-level1"
+              aria-pressed="${this.pendingLevelId === 'level1' ? 'true' : 'false'}"
+            >
+              <span class="hud-level-dot" aria-hidden="true"></span>
+              <span>L1 &middot; Coastal Escape</span>
+            </button>
+            <button
+              type="button"
+              class="shop-level-btn is-volcanic${this.pendingLevelId === 'level2' ? ' is-active' : ''}"
+              data-testid="select-level-level2"
+              aria-pressed="${this.pendingLevelId === 'level2' ? 'true' : 'false'}"
+            >
+              <span class="hud-level-dot" aria-hidden="true"></span>
+              <span>L2 &middot; Volcanic Lagoon</span>
+            </button>
+          </div>
+
           <div class="shop-grid">
             ${SHOP_ITEMS.map((item) => {
               const meta = SHOP_META[item];
@@ -262,6 +339,8 @@ export class Hud {
     this.btnRight = this.must('[data-testid="btn-right"]');
     this.btnJump = this.must('[data-testid="btn-jump"]');
     this.btnMute = this.must('[data-testid="btn-mute"]');
+    this.btnLevelToggle = this.must('[data-testid="level-toggle"]');
+    this.levelToggleText = this.must('#hud-level-text');
 
     this.healthFill = this.must('#hud-health-fill');
     this.healthText = this.must('#hud-health-text');
@@ -281,6 +360,10 @@ export class Hud {
     this.shopCoinsText = this.must('#shop-coins-text');
     this.shopStatusText = this.must('#shop-status-text');
     this.shopExitBtn = this.must('[data-testid="shop-exit"]');
+    this.shopLevelButtons = {
+      level1: this.must('[data-testid="select-level-level1"]'),
+      level2: this.must('[data-testid="select-level-level2"]'),
+    };
 
     this.shopCards = {
       jump: this.bindShopCard('jump'),
@@ -316,6 +399,61 @@ export class Hud {
     return { btn, img, pips, priceEl };
   }
 
+  private readonly onLevelToggleClick = (): void => {
+    this.cb.onUnlockAudio();
+    const nextId: LevelId = this.activeLevelId === 'level1' ? 'level2' : 'level1';
+    this.cb.onSwitchLevel?.(nextId);
+  };
+
+  private readonly onSelectLevel1Click = (): void => {
+    if (this.shopOpenedAt > 0 && performance.now() - this.shopOpenedAt < 250) return;
+    this.cb.onUnlockAudio();
+    this.selectShopLevel('level1');
+  };
+
+  private readonly onSelectLevel2Click = (): void => {
+    if (this.shopOpenedAt > 0 && performance.now() - this.shopOpenedAt < 250) return;
+    this.cb.onUnlockAudio();
+    this.selectShopLevel('level2');
+  };
+
+  private selectShopLevel(id: LevelId): void {
+    this.pendingLevelId = id;
+    saveSelectedLevel(id);
+    this.syncLevelButtons();
+    this.showShopStatus(
+      id === this.activeLevelId
+        ? `Staying on ${LEVELS[id].title}.`
+        : `${LEVELS[id].title} ready — tap RUN AGAIN!`,
+    );
+  }
+
+  private syncLevelButtons(): void {
+    const meta = LEVELS[this.activeLevelId];
+    this.levelToggleText.textContent = meta.label;
+    this.btnLevelToggle.classList.toggle('is-volcanic', this.activeLevelId === 'level2');
+    const nextTitle = LEVELS[this.activeLevelId === 'level1' ? 'level2' : 'level1'].title;
+    this.btnLevelToggle.setAttribute('aria-label', `Current level ${meta.title}. Switch to ${nextTitle}`);
+
+    (['level1', 'level2'] as const).forEach((id) => {
+      const btn = this.shopLevelButtons[id];
+      const active = this.pendingLevelId === id;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  setActiveLevel(id: LevelId): void {
+    const normalized: LevelId = id === 'level2' ? 'level2' : 'level1';
+    this.activeLevelId = normalized;
+    this.pendingLevelId = normalized;
+    this.syncLevelButtons();
+  }
+
+  getSelectedLevel(): LevelId {
+    return this.pendingLevelId;
+  }
+
   private bindEvents(): void {
     // Mute button (do not preventDefault on touchstart so iOS click fires immediately).
     this.btnMute.addEventListener('click', () => {
@@ -324,10 +462,14 @@ export class Hud {
       this.applyMuteIcon(muted);
     });
 
+    this.btnLevelToggle.addEventListener('click', this.onLevelToggleClick);
+    this.shopLevelButtons.level1.addEventListener('click', this.onSelectLevel1Click);
+    this.shopLevelButtons.level2.addEventListener('click', this.onSelectLevel2Click);
+
     this.shopExitBtn.addEventListener('click', () => {
       if (this.shopOpenedAt > 0 && performance.now() - this.shopOpenedAt < 250) return;
       this.cb.onUnlockAudio();
-      this.cb.onExitShop();
+      this.cb.onExitShop(this.pendingLevelId);
     });
 
     // Touch controls: passive: false prevents iOS Safari zoom/scroll/callout.
@@ -500,7 +642,7 @@ export class Hud {
         this.syncShopSelection();
       } else if (key === 'w' || key === 'W' || key === 'ArrowUp' || key === 'Enter' || key === ' ') {
         if (this.shopSelection === 'exit') {
-          this.cb.onExitShop();
+          this.cb.onExitShop(this.pendingLevelId);
         } else {
           this.attemptBuy(this.shopSelection);
         }
@@ -634,6 +776,8 @@ export class Hud {
     this.controlsLayer.classList.toggle('is-hidden', open);
     if (open) {
       this.clearInputs();
+      this.pendingLevelId = this.activeLevelId;
+      this.syncLevelButtons();
       this.shopSelection = 'jump';
       this.shopStatusText.textContent = 'The wave got you! Upgrade and run again.';
       if (shop) {
@@ -766,6 +910,9 @@ export class Hud {
       window.clearTimeout(this.statusTimer);
       this.statusTimer = null;
     }
+    this.btnLevelToggle.removeEventListener('click', this.onLevelToggleClick);
+    this.shopLevelButtons.level1.removeEventListener('click', this.onSelectLevel1Click);
+    this.shopLevelButtons.level2.removeEventListener('click', this.onSelectLevel2Click);
     this.dpadCluster.removeEventListener('touchstart', this.onDpadTouchStartOrMove);
     this.dpadCluster.removeEventListener('touchmove', this.onDpadTouchStartOrMove);
     this.dpadCluster.removeEventListener('touchend', this.onTouchEnd);
