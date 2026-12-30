@@ -40,7 +40,8 @@ export type SimEvent = {
     | 'land'
     | 'kill'
     | 'knock'
-    | 'impact';
+    | 'impact'
+    | 'bump';
   kind?: string;
   entityId?: number;
   x?: number;

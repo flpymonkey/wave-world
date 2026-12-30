@@ -8,7 +8,6 @@ import {
   load,
   save,
   type Input,
-  type PlayerAnimState,
   type Save,
   type ShopItem,
   type Sim,
@@ -18,7 +17,9 @@ import {
   type ViewBounds,
 } from '../sim';
 import type { AudioManager } from './audio';
+import { HERO_ANIM_CLIPS, HERO_SPRITE_KEYS } from './heroAnims';
 import type { Hud, LevelId } from './Hud';
+import { PlayerAnimator, type HeroAnimState, type PlayerAnimatorOutput } from './PlayerAnimator';
 
 const DEG_TO_RAD = Math.PI / 180;
 const CULL_PAD_X = 12;
@@ -94,6 +95,17 @@ type FxParticle = {
   alphaStart: number;
 };
 
+export type PlayerAnimDebugState = {
+  state: HeroAnimState;
+  clip: string;
+  frameIndex: number;
+  frameKey: string;
+  timeScale: number;
+  airTime: number;
+  bumpTimer: number;
+  hurtAnimTimer: number;
+};
+
 export type WaveWorldDebugHandle = {
   restart: () => void;
   getState: () => SimSnapshot;
@@ -103,6 +115,7 @@ export type WaveWorldDebugHandle = {
   getInput: () => Input;
   getLevelId: () => LevelId;
   switchLevel: (id: LevelId) => Promise<void>;
+  getPlayerAnimState: () => PlayerAnimDebugState;
 };
 
 declare global {
@@ -187,15 +200,14 @@ export class GameScene extends Phaser.Scene {
   private playerVisual: EntityVisual | null = null;
   private playerBaseW = 3.004;
   private playerBaseH = 3.34;
-  private playerScaleX = 1;
-  private playerScaleY = 1;
   private playerSprites: { run: string; jump: string; falling: string; idle: string } = {
     run: 'run_000',
     jump: 'jump_stationary_008',
     falling: 'jump_stationary_009',
     idle: 'jump_stationary_000',
   };
-  private lastPlayerAnimState: PlayerAnimState | null = null;
+  private readonly playerAnimator = new PlayerAnimator();
+  private lastPlayerAnimOut: PlayerAnimatorOutput | null = null;
   private auras: AuraVisual[] = [];
   private fxPool: FxParticle[] = [];
   private fxCursor = 0;
@@ -262,10 +274,9 @@ export class GameScene extends Phaser.Scene {
     this.shopOpenedOnce = false;
     this.accumulator = 0;
     this.stepCount = 0;
-    this.lastPlayerAnimState = null;
+    this.playerAnimator.reset();
+    this.lastPlayerAnimOut = null;
     this.prevCamX = null;
-    this.playerScaleX = 1;
-    this.playerScaleY = 1;
     this.shakeTime = 0;
     this.shakeAmp = 0;
     this.fxPool = [];
@@ -318,6 +329,9 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+    for (const key of HERO_SPRITE_KEYS) {
+      keys.add(key);
+    }
     return keys;
   }
 
@@ -333,6 +347,8 @@ export class GameScene extends Phaser.Scene {
     this.viewportCssH = getViewportCssSize().cssH;
     this.viewWorldH = 2 * this.computeEffectiveHalfHeight(this.viewportCssH);
 
+    this.playerAnimator.reset();
+    this.lastPlayerAnimOut = null;
     this.buildAnimations();
     const initialSave = mergeInitialSave(load(safeStorage()), window.__WAVEWORLD_INITIAL_SAVE__);
     save(safeStorage(), initialSave);
@@ -371,13 +387,33 @@ export class GameScene extends Phaser.Scene {
   }
 
   private buildAnimations(): void {
-    if (!this.level.animations) return;
-    for (const [name, clip] of Object.entries(this.level.animations)) {
-      const namespacedAnim = this.animKey(name);
+    if (this.level.animations) {
+      for (const [name, clip] of Object.entries(this.level.animations)) {
+        const namespacedAnim = this.animKey(name);
+        if (this.anims.exists(namespacedAnim)) continue;
+        const frames: Phaser.Types.Animations.AnimationFrame[] = [];
+        for (const frame of clip.frames) {
+          const frameTexKey = this.texKey(frame.sprite);
+          if (this.textures.exists(frameTexKey)) {
+            frames.push({ key: frameTexKey });
+          }
+        }
+        if (frames.length === 0) continue;
+        this.anims.create({
+          key: namespacedAnim,
+          frames,
+          frameRate: clip.sampleRate > 0 ? clip.sampleRate : 12,
+          repeat: clip.loop ? -1 : 0,
+        });
+      }
+    }
+
+    for (const clip of HERO_ANIM_CLIPS) {
+      const namespacedAnim = this.animKey(clip.key);
       if (this.anims.exists(namespacedAnim)) continue;
       const frames: Phaser.Types.Animations.AnimationFrame[] = [];
-      for (const frame of clip.frames) {
-        const frameTexKey = this.texKey(frame.sprite);
+      for (const frameKey of clip.frames) {
+        const frameTexKey = this.texKey(frameKey);
         if (this.textures.exists(frameTexKey)) {
           frames.push({ key: frameTexKey });
         }
@@ -386,8 +422,8 @@ export class GameScene extends Phaser.Scene {
       this.anims.create({
         key: namespacedAnim,
         frames,
-        frameRate: clip.sampleRate > 0 ? clip.sampleRate : 12,
-        repeat: clip.loop ? -1 : 0,
+        frameRate: clip.frameRate,
+        repeat: clip.repeat,
       });
     }
   }
@@ -458,8 +494,8 @@ export class GameScene extends Phaser.Scene {
   private resetJuiceState(): void {
     this.shakeTime = 0;
     this.shakeAmp = 0;
-    this.playerScaleX = 1;
-    this.playerScaleY = 1;
+    this.playerAnimator.reset();
+    this.lastPlayerAnimOut = null;
     for (const p of this.fxPool) {
       if (p.active || p.obj.visible) {
         p.active = false;
@@ -479,10 +515,9 @@ export class GameScene extends Phaser.Scene {
 
   private applyWorldDisplaySize(obj: DisplayObj, meta: SpriteMeta, entKind: string): void {
     if (entKind === 'char') {
-      obj.setDisplaySize(
-        this.playerBaseW * this.playerScaleX,
-        this.playerBaseH * this.playerScaleY,
-      );
+      const sx = this.lastPlayerAnimOut?.scaleX ?? 1;
+      const sy = this.lastPlayerAnimOut?.scaleY ?? 1;
+      obj.setDisplaySize(this.playerBaseW * sx, this.playerBaseH * sy);
       return;
     }
     if (entKind === 'wavebit') {
@@ -604,7 +639,8 @@ export class GameScene extends Phaser.Scene {
           falling: this.texKey(ent.playerSprites?.falling ?? rawSpriteKey),
           idle: this.texKey(ent.playerSprites?.return ?? rawSpriteKey),
         };
-        this.lastPlayerAnimState = null;
+        this.playerAnimator.reset();
+        this.lastPlayerAnimOut = null;
 
         if (ent.auraSprites) {
           for (const aura of ent.auraSprites) {
@@ -679,7 +715,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    this.lastPlayerAnimState = null;
+    this.playerAnimator.reset();
+    this.lastPlayerAnimOut = null;
     for (const key of Array.from(this.parallaxOffsets.keys())) {
       this.parallaxOffsets.set(key, 0);
     }
@@ -752,6 +789,24 @@ export class GameScene extends Phaser.Scene {
       getLevelId: () => this.getLevelId(),
       switchLevel: (id: LevelId) =>
         this.onSwitchLevel ? this.onSwitchLevel(id) : Promise.resolve(),
+      getPlayerAnimState: () => {
+        const sprite =
+          this.playerVisual?.obj instanceof Phaser.GameObjects.Sprite
+            ? this.playerVisual.obj
+            : null;
+        const p = this.sim.player;
+        const currentFrame = sprite?.anims.currentFrame;
+        return {
+          state: this.lastPlayerAnimOut?.state ?? 'idle',
+          clip: this.lastPlayerAnimOut?.clip ?? 'hero_idle',
+          frameIndex: currentFrame?.index ?? 0,
+          frameKey: this.stripTexPrefix(sprite?.texture.key ?? ''),
+          timeScale: this.lastPlayerAnimOut?.timeScale ?? 1,
+          airTime: p.airTime,
+          bumpTimer: p.bumpTimer,
+          hurtAnimTimer: p.hurtAnimTimer,
+        };
+      },
     };
   }
 
@@ -1098,22 +1153,17 @@ export class GameScene extends Phaser.Scene {
         this.accumulator -= FIXED_DT;
         steps += 1;
         this.stepCount += 1;
+        this.playerAnimator.onEvents(events, this.sim.player.facingRight);
 
         for (const ev of events) {
           const fxX = ev.x ?? this.sim.player.x;
           const fxY = ev.y ?? this.sim.player.y;
           if (ev.type === 'jump') {
-            this.playerScaleX = 0.86;
-            this.playerScaleY = 1.16;
             postNativeMessage({ type: 'haptic', style: 'light' });
           } else if (ev.type === 'superhop') {
-            this.playerScaleX = 0.80;
-            this.playerScaleY = 1.24;
             this.spawnSuperhopBurst(fxX, fxY, ev.intensity ?? 0.7);
           } else if (ev.type === 'land') {
             const k = ev.intensity ?? 0.5;
-            this.playerScaleX = 1 + 0.18 * k;
-            this.playerScaleY = 1 - 0.16 * k;
             this.spawnLandBurst(fxX, fxY, k);
           } else if (ev.type === 'coin') {
             save(safeStorage(), this.sim.shop);
@@ -1145,8 +1195,6 @@ export class GameScene extends Phaser.Scene {
             this.audio.playSfx('Powerup', 0.65);
             this.spawnPowerupBurst(fxX, fxY, ev.kind);
           } else if (ev.type === 'hurt') {
-            this.playerScaleX = 1.12;
-            this.playerScaleY = 0.90;
             this.triggerShake(0.10);
             postNativeMessage({ type: 'haptic', style: 'warning' });
             this.audio.playSfx('grunt', 0.72);
@@ -1169,17 +1217,15 @@ export class GameScene extends Phaser.Scene {
       if (this.shakeTime > 0) {
         this.shakeTime = Math.max(0, this.shakeTime - rawDt);
       }
-      const squashDamp = 1 - Math.exp(-14 * rawDt);
-      this.playerScaleX += (1 - this.playerScaleX) * squashDamp;
-      this.playerScaleY += (1 - this.playerScaleY) * squashDamp;
       this.updateFxPool(rawDt);
     }
 
-    this.syncCameraAndVisuals(true);
+    const animDt = this.paused || this.sim.player.isShopOpen ? 0 : rawDt;
+    this.syncCameraAndVisuals(true, animDt);
     this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
   }
 
-  private syncCameraAndVisuals(advanceParallax: boolean): void {
+  private syncCameraAndVisuals(advanceParallax: boolean, animDt = 0): void {
     const camCenter = this.getCurrentCamCenter();
     let sx = 0;
     let sy = 0;
@@ -1216,7 +1262,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (v === this.playerVisual) {
-        this.syncPlayerVisual(v);
+        this.syncPlayerVisual(v, animDt);
         continue;
       }
 
@@ -1249,50 +1295,59 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private syncPlayerVisual(v: EntityVisual): void {
+  private syncPlayerVisual(v: EntityVisual, dt: number): void {
     const p = this.sim.player;
     const sprite = v.obj;
     if (!sprite.visible) sprite.setVisible(true);
-    sprite.setPosition(p.x, -p.y);
-    const leanDeg = p.running ? (p.facingRight ? -3.5 : 3.5) : 0;
-    sprite.setRotation(-(p.rotationDeg + leanDeg) * DEG_TO_RAD);
+
+    const animDt = this.paused || p.isShopOpen ? 0 : dt;
+    const out = this.playerAnimator.update(p, animDt);
+    this.lastPlayerAnimOut = out;
+
+    const landOffsetY =
+      out.state === 'land' && p.grounded && out.scaleY < 1
+        ? 0.5 * this.playerBaseH * (1 - out.scaleY)
+        : 0;
+    sprite.setPosition(p.x, -p.y + landOffsetY);
+    sprite.setRotation(-(p.rotationDeg + out.leanDeg) * DEG_TO_RAD);
     sprite.setFlipX(!p.facingRight);
-    sprite.setAlpha(p.alpha);
+    sprite.setAlpha(out.alpha);
+    if (out.tintHex !== null) {
+      sprite.setTint(out.tintHex);
+    } else {
+      sprite.clearTint();
+    }
 
     if (sprite instanceof Phaser.GameObjects.Sprite) {
-      if (p.state === 'run') {
-        if (this.lastPlayerAnimState !== 'run') {
-          this.lastPlayerAnimState = 'run';
-          sprite.setOrigin(0.5, 0.5);
-          const runAnimKey = this.animKey('humanAnim');
-          if (this.anims.exists(runAnimKey)) {
-            sprite.play(runAnimKey, true);
-          } else {
-            sprite.setTexture(this.playerSprites.run);
+      const animKey = this.animKey(out.clip);
+      if (out.clipChanged || out.restartClip) {
+        sprite.setOrigin(0.5, 0.5);
+        if (this.anims.exists(animKey)) {
+          sprite.anims.play(animKey, false);
+          if (out.state === 'run' && out.startProgress > 0) {
+            sprite.anims.setProgress(out.startProgress);
           }
-        }
-        sprite.anims.timeScale = Math.max(0.5, (0.8 * p.speed) / 2);
-      } else {
-        const targetKey =
-          p.state === 'jump'
-            ? this.playerSprites.jump
-            : p.state === 'fall'
-              ? this.playerSprites.falling
-              : this.playerSprites.idle;
-        if (this.lastPlayerAnimState !== p.state) {
-          this.lastPlayerAnimState = p.state;
+        } else {
+          const fallbackKey =
+            out.state === 'run'
+              ? this.playerSprites.run
+              : out.state === 'jump_rise' || out.state === 'jump_apex'
+                ? this.playerSprites.jump
+                : out.state === 'fall'
+                  ? this.playerSprites.falling
+                  : this.playerSprites.idle;
           sprite.anims.stop();
-          if (this.textures.exists(targetKey)) {
-            sprite.setTexture(targetKey);
+          if (this.textures.exists(fallbackKey)) {
+            sprite.setTexture(fallbackKey);
           }
-          sprite.setOrigin(0.5, 0.5);
         }
       }
+      sprite.anims.timeScale = animDt === 0 ? 0 : out.timeScale;
     }
 
     sprite.setDisplaySize(
-      this.playerBaseW * this.playerScaleX,
-      this.playerBaseH * this.playerScaleY,
+      this.playerBaseW * out.scaleX,
+      this.playerBaseH * out.scaleY,
     );
 
     for (const aura of this.auras) {

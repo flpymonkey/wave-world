@@ -446,4 +446,66 @@ describe('player', () => {
     expect(landEv!.x).toBeCloseTo(0, 1);
     expect(landEv!.y).toBeLessThan(0.5);
   });
+
+  it('tracks airTime, groundedTime, hurtAnimTimer, bumpTimer, and clears bumpTimer on jump', () => {
+    const prop: Entity = {
+      id: 601,
+      kind: 'crate',
+      x: 2.2,
+      y: 0.9,
+      rotationDeg: 0,
+      body: 'dynamic',
+      mass: 2,
+      hazard: false,
+      shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1.2, 1.2] }],
+    };
+    const sim = createSim(makeLevel([prop]));
+    settle(sim);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.airTime).toBe(0);
+    expect(sim.player.groundedTime).toBeGreaterThan(0.2);
+
+    // Run right into lightweight prop to trigger direct bumpTimer
+    let bumped = false;
+    for (let i = 0; i < 40; i++) {
+      sim.step({ left: false, right: true, jump: false, down: false });
+      if (sim.player.bumpTimer > 0) {
+        bumped = true;
+        break;
+      }
+    }
+    expect(bumped).toBe(true);
+    expect(sim.player.bumpTimer).toBeGreaterThan(0);
+    expect(sim.player.moveDir).toBe(1);
+
+    // Jump immediately clears bumpTimer and starts airTime
+    const jumpEv = sim.step({ left: false, right: true, jump: true, down: false });
+    expect(jumpEv.some((e) => e.type === 'jump')).toBe(true);
+    expect(sim.player.bumpTimer).toBe(0);
+    expect(sim.player.grounded).toBe(false);
+    expect(sim.player.groundedTime).toBe(0);
+    expect(sim.player.airTime).toBeGreaterThan(0);
+
+    // Hazard sets hurtAnimTimer and decrements it cleanly
+    const hazard: Entity = {
+      id: 602,
+      kind: 'saw',
+      x: 0.2,
+      y: 1.0,
+      rotationDeg: 0,
+      body: 'static',
+      mass: 0,
+      hazard: true,
+      shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [2, 2] }],
+    };
+    const hurtSim = createSim(makeLevel([hazard], { x: 0, y: 1.5 }));
+    for (let i = 0; i < 10 && hurtSim.player.health === 100; i++) {
+      hurtSim.step(NO_INPUT);
+    }
+    expect(hurtSim.player.hurtAnimTimer).toBeGreaterThan(0.3);
+    for (let i = 0; i < 25; i++) {
+      hurtSim.step(NO_INPUT);
+    }
+    expect(hurtSim.player.hurtAnimTimer).toBe(0);
+  });
 });

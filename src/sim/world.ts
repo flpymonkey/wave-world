@@ -26,7 +26,7 @@ import {
   type SimEvent,
   type ViewBounds,
 } from './entities';
-import { PlayerController, type PlayerState } from './player';
+import { BUMP_ANIM_SEC, PlayerController, type PlayerState } from './player';
 import { buy, cloneSave, type Save, type ShopItem } from './shop';
 import {
   computeWaveBitVy,
@@ -417,6 +417,8 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
   const propKnockCooldowns = new Map<number, number>();
   const wavePopCooldowns = new Map<number, number>();
   const heavyImpactCooldowns = new Map<number, number>();
+  let propBumpCooldownUntil = -1;
+  let heavyBumpCooldownUntil = -1;
   let pendingShopOpen = false;
   let totTime = 0;
 
@@ -822,6 +824,10 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
           rt.body.applyAngularImpulse(-dir * mass * spinGain, true);
           clampBodyVelocity(rt.body, 24, 19, tmpVel);
           propKnockCooldowns.set(propId, totTime + PROP_KNOCK_COOLDOWN_SEC);
+          if (totTime >= propBumpCooldownUntil) {
+            playerController.triggerBump();
+            propBumpCooldownUntil = totTime + 0.28;
+          }
           events.push({
             type: 'knock',
             kind: rt.def.kind,
@@ -1062,7 +1068,29 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
 
       // 8f. Grounded check, horizontal recoil damping & player state sync
       const playerPrevBottomY = playerRuntime ? playerRuntime.prevBottomY : playerController.state.y;
-      playerController.updateGrounded(footContacts, playerPrevBottomY, jumpedThisStep, events);
+      playerController.updateGrounded(
+        footContacts,
+        playerPrevBottomY,
+        jumpedThisStep,
+        events,
+        FIXED_DT,
+      );
+      if (
+        playerController.state.moveDir !== 0 &&
+        playerRuntime?.body &&
+        totTime >= heavyBumpCooldownUntil
+      ) {
+        const bodyVx = playerRuntime.body.getLinearVelocity().x;
+        if (bodyVx * playerController.state.moveDir <= -2.5) {
+          playerController.triggerBump(BUMP_ANIM_SEC);
+          heavyBumpCooldownUntil = totTime + 0.35;
+          events.push({
+            type: 'bump',
+            x: playerController.state.x,
+            y: playerController.state.y,
+          });
+        }
+      }
       playerController.dampHorizontalVelocity();
       playerController.syncFromBody();
 

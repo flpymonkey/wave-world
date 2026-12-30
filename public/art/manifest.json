@@ -300,6 +300,230 @@
     "width": 140,
     "height": 1024
   },
+  "hero_apex_0": {
+    "name": "hero_apex_0",
+    "key": "hero_apex_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_apex_1": {
+    "name": "hero_apex_1",
+    "key": "hero_apex_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_bump_0": {
+    "name": "hero_bump_0",
+    "key": "hero_bump_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_bump_1": {
+    "name": "hero_bump_1",
+    "key": "hero_bump_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_fall_0": {
+    "name": "hero_fall_0",
+    "key": "hero_fall_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_fall_1": {
+    "name": "hero_fall_1",
+    "key": "hero_fall_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_fall_2": {
+    "name": "hero_fall_2",
+    "key": "hero_fall_2",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_hurt_0": {
+    "name": "hero_hurt_0",
+    "key": "hero_hurt_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_hurt_1": {
+    "name": "hero_hurt_1",
+    "key": "hero_hurt_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_idle_0": {
+    "name": "hero_idle_0",
+    "key": "hero_idle_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_idle_1": {
+    "name": "hero_idle_1",
+    "key": "hero_idle_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_idle_2": {
+    "name": "hero_idle_2",
+    "key": "hero_idle_2",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_idle_3": {
+    "name": "hero_idle_3",
+    "key": "hero_idle_3",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_jump_0": {
+    "name": "hero_jump_0",
+    "key": "hero_jump_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_jump_1": {
+    "name": "hero_jump_1",
+    "key": "hero_jump_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_jump_2": {
+    "name": "hero_jump_2",
+    "key": "hero_jump_2",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_land_0": {
+    "name": "hero_land_0",
+    "key": "hero_land_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_land_1": {
+    "name": "hero_land_1",
+    "key": "hero_land_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_00": {
+    "name": "hero_run_00",
+    "key": "hero_run_00",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_01": {
+    "name": "hero_run_01",
+    "key": "hero_run_01",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_02": {
+    "name": "hero_run_02",
+    "key": "hero_run_02",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_03": {
+    "name": "hero_run_03",
+    "key": "hero_run_03",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_04": {
+    "name": "hero_run_04",
+    "key": "hero_run_04",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_05": {
+    "name": "hero_run_05",
+    "key": "hero_run_05",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_06": {
+    "name": "hero_run_06",
+    "key": "hero_run_06",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_07": {
+    "name": "hero_run_07",
+    "key": "hero_run_07",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_08": {
+    "name": "hero_run_08",
+    "key": "hero_run_08",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_09": {
+    "name": "hero_run_09",
+    "key": "hero_run_09",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_10": {
+    "name": "hero_run_10",
+    "key": "hero_run_10",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_run_11": {
+    "name": "hero_run_11",
+    "key": "hero_run_11",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_tumble_0": {
+    "name": "hero_tumble_0",
+    "key": "hero_tumble_0",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
+  "hero_tumble_1": {
+    "name": "hero_tumble_1",
+    "key": "hero_tumble_1",
+    "source": "custom",
+    "width": 460,
+    "height": 512
+  },
   "hill": {
     "name": "hill",
     "key": "hill",
@@ -844,13 +1068,6 @@
     "width": 620,
     "height": 768
   },
-  "wave_large_basic_3": {
-    "name": "wave large basic 3",
-    "key": "wave_large_basic_3",
-    "source": "custom",
-    "width": 1024,
-    "height": 828
-  },
   "wave_2_0000_layer_6": {
     "name": "wave-2_0000_Layer-6",
     "key": "wave_2_0000_layer_6",
@@ -868,6 +1085,13 @@
   "wave_2_0002_layer_2": {
     "name": "wave-2_0002_Layer-2",
     "key": "wave_2_0002_layer_2",
+    "source": "custom",
+    "width": 1024,
+    "height": 828
+  },
+  "wave_large_basic_3": {
+    "name": "wave large basic 3",
+    "key": "wave_large_basic_3",
     "source": "custom",
     "width": 1024,
     "height": 828

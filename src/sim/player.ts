@@ -37,8 +37,15 @@ export type PlayerState = {
   isShopOpen: boolean;
   running: boolean;
   state: PlayerAnimState;
+  airTime: number;
+  groundedTime: number;
+  moveDir: -1 | 0 | 1;
+  bumpTimer: number;
+  hurtAnimTimer: number;
 };
 
+export const BUMP_ANIM_SEC = 0.18;
+export const HURT_ANIM_SEC = 0.34;
 export const HURT_COOLDOWN_SEC = 3.0;
 export const HURT_DAMAGE = 10;
 export const POWERUP_DURATION_SEC = 5.0;
@@ -104,6 +111,11 @@ export class PlayerController {
       isShopOpen: false,
       running: false,
       state: 'idle',
+      airTime: 0,
+      groundedTime: 0,
+      moveDir: 0,
+      bumpTimer: 0,
+      hurtAnimTimer: 0,
     };
   }
 
@@ -135,12 +147,18 @@ export class PlayerController {
     this.state.jumpBoostRemaining = decrementTimer(this.state.jumpBoostRemaining, dt);
     this.state.shieldRemaining = decrementTimer(this.state.shieldRemaining, dt);
     this.state.hurtCooldownRemaining = decrementTimer(this.state.hurtCooldownRemaining, dt);
+    this.state.bumpTimer = decrementTimer(this.state.bumpTimer, dt);
+    this.state.hurtAnimTimer = decrementTimer(this.state.hurtAnimTimer, dt);
     this.coyoteRemaining = decrementTimer(this.coyoteRemaining, dt);
     this.jumpBufferRemaining = decrementTimer(this.jumpBufferRemaining, dt);
     if (!this.state.grounded && this.coyoteRemaining === 0) {
       this.lastGroundVy = 0;
     }
     this.recomputeEffectiveStats();
+  }
+
+  triggerBump(duration = BUMP_ANIM_SEC): void {
+    this.state.bumpTimer = Math.max(this.state.bumpTimer, duration);
   }
 
   applySpeedBoost(): void {
@@ -185,6 +203,7 @@ export class PlayerController {
     }
 
     this.moveDir = moveDir;
+    this.state.moveDir = moveDir;
     this.prevLeft = input.left;
     this.prevRight = input.right;
     this.prevJump = input.jump;
@@ -207,6 +226,7 @@ export class PlayerController {
           Math.max(0, this.lastGroundVy) * WAVE_CREST_JUMP_RATIO,
         );
         this.state.grounded = false;
+        this.state.bumpTimer = 0;
         this.coyoteRemaining = 0;
         this.jumpBufferRemaining = 0;
         this.lastGroundVy = 0;
@@ -240,6 +260,7 @@ export class PlayerController {
         Math.max(0, this.lastGroundVy) * WAVE_CREST_JUMP_RATIO,
       );
       this.state.grounded = false;
+      this.state.bumpTimer = 0;
       this.coyoteRemaining = 0;
       this.jumpBufferRemaining = 0;
       this.lastGroundVy = 0;
@@ -326,6 +347,7 @@ export class PlayerController {
     }
     this.state.health = Math.max(0, this.state.health - HURT_DAMAGE);
     this.state.hurtCooldownRemaining = HURT_COOLDOWN_SEC;
+    this.state.hurtAnimTimer = HURT_ANIM_SEC;
     this.recomputeEffectiveStats();
     return {
       damaged: true,
@@ -338,9 +360,12 @@ export class PlayerController {
     prevBottomY: number,
     jumpedThisStep: boolean,
     events?: SimEvent[],
+    dt = 1 / 60,
   ): void {
     if (jumpedThisStep) {
       this.state.grounded = false;
+      this.state.airTime = dt;
+      this.state.groundedTime = 0;
       this.coyoteRemaining = 0;
       this.lastGroundVy = 0;
       this.wasGrounded = false;
@@ -391,10 +416,16 @@ export class PlayerController {
 
     this.state.grounded = grounded;
     if (grounded) {
+      this.state.airTime = 0;
+      this.state.groundedTime += dt;
       this.coyoteRemaining = COYOTE_TIME_SEC;
       this.lastGroundVy = Math.max(0, maxGroundVy);
-    } else if (this.coyoteRemaining === 0) {
-      this.lastGroundVy = 0;
+    } else {
+      this.state.airTime += dt;
+      this.state.groundedTime = 0;
+      if (this.coyoteRemaining === 0) {
+        this.lastGroundVy = 0;
+      }
     }
   }
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Offline PWA service worker support', () => {
-  test('populates waveworld-v4 cache with Level 1 + Level 2 assets and reloads playable offline', async ({
+  test('populates waveworld-v6 cache with Level 1 + Level 2 assets and reloads playable offline', async ({
     page,
     context,
   }) => {
@@ -27,7 +27,7 @@ test.describe('Offline PWA service worker support', () => {
         };
       }
       await navigator.serviceWorker.ready;
-      const hasCache = await caches.has('waveworld-v4');
+      const hasCache = await caches.has('waveworld-v6');
       if (!hasCache) {
         return {
           supported: true,
@@ -41,7 +41,7 @@ test.describe('Offline PWA service worker support', () => {
           keys: [] as string[],
         };
       }
-      const cache = await caches.open('waveworld-v4');
+      const cache = await caches.open('waveworld-v6');
       const keys = (await cache.keys()).map((r) => new URL(r.url).pathname);
       return {
         supported: true,
@@ -72,7 +72,7 @@ test.describe('Offline PWA service worker support', () => {
 
     expect(cacheInfo.supported).toBe(true);
     expect(cacheInfo.hasCache).toBe(true);
-    expect(cacheInfo.keyCount).toBeGreaterThanOrEqual(250);
+    expect(cacheInfo.keyCount).toBeGreaterThanOrEqual(300);
     expect(cacheInfo.hasLevel2Data).toBe(true);
     expect(cacheInfo.hasLevel2Manifest).toBe(true);
     expect(cacheInfo.keys.some((k) => k.startsWith('/art/level2/'))).toBe(true);

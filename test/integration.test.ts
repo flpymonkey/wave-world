@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LevelData } from '../src/data/types';
 import { createSim } from '../src/sim';
+import { HERO_SPRITE_KEYS } from '../src/view/heroAnims';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const LEVEL_PATH = path.join(ROOT, 'public/data/level.json');
@@ -232,5 +233,23 @@ describe('Level 2 (Volcanic Lagoon) integration', () => {
     const leadWaveX = Math.max(...chasingWaves.map((w) => w.x));
     expect(sim.player.isShopOpen).toBe(false);
     expect(sim.player.x - leadWaveX).toBeGreaterThan(10);
+  });
+
+  it('ships all 32 HERO_SPRITE_KEYS on disk and in manifest.json for both levels', () => {
+    expect(HERO_SPRITE_KEYS).toHaveLength(32);
+
+    const l1Manifest = JSON.parse(
+      readFileSync(path.join(ART_DIR, 'manifest.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const l2Manifest = JSON.parse(
+      readFileSync(path.join(level2ArtDir, 'manifest.json'), 'utf8'),
+    ) as Record<string, unknown>;
+
+    for (const key of HERO_SPRITE_KEYS) {
+      expect(existsSync(path.join(ART_DIR, `${key}.png`)), `L1 disk ${key}`).toBe(true);
+      expect(existsSync(path.join(level2ArtDir, `${key}.png`)), `L2 disk ${key}`).toBe(true);
+      expect(key in l1Manifest, `L1 manifest ${key}`).toBe(true);
+      expect(key in l2Manifest, `L2 manifest ${key}`).toBe(true);
+    }
   });
 });
