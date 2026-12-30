@@ -3,11 +3,13 @@ import type { AuraSpriteMeta, LevelData, SpriteMeta } from '../data/types';
 import {
   FIXED_DT,
   MAX_STEPS_PER_FRAME,
+  cloneSave,
   createSim,
   load,
   save,
   type Input,
   type PlayerAnimState,
+  type Save,
   type ShopItem,
   type Sim,
   type SimEntity,
@@ -72,7 +74,33 @@ declare global {
   interface Window {
     __sim?: Sim;
     __waveworld?: WaveWorldDebugHandle;
+    ReactNativeWebView?: { postMessage(msg: string): void };
+    __WAVEWORLD_INITIAL_SAVE__?: Save;
   }
+}
+
+function postNativeMessage(payload: Record<string, unknown>): void {
+  try {
+    window.ReactNativeWebView?.postMessage(JSON.stringify(payload));
+  } catch {
+    // No-op in regular browsers or if WebView bridge rejects.
+  }
+}
+
+function totalUpgradeCount(s: Save): number {
+  return s.bought.jump + s.bought.health + s.bought.speed;
+}
+
+function mergeInitialSave(localSave: Save, nativeCandidate: unknown): Save {
+  if (!nativeCandidate || typeof nativeCandidate !== 'object' || Array.isArray(nativeCandidate)) {
+    return localSave;
+  }
+  const nativeSave = cloneSave(nativeCandidate as Save);
+  const localUpgrades = totalUpgradeCount(localSave);
+  const nativeUpgrades = totalUpgradeCount(nativeSave);
+  if (nativeUpgrades > localUpgrades) return nativeSave;
+  if (nativeUpgrades < localUpgrades) return localSave;
+  return nativeSave.coins > localSave.coins ? nativeSave : localSave;
 }
 
 function safeStorage(): StorageLike | null {
@@ -202,7 +230,9 @@ export class GameScene extends Phaser.Scene {
     this.viewWorldH = 2 * this.computeEffectiveHalfHeight(this.viewportCssH);
 
     this.buildAnimations();
-    this.sim = createSim(this.level, load(safeStorage()));
+    const initialSave = mergeInitialSave(load(safeStorage()), window.__WAVEWORLD_INITIAL_SAVE__);
+    save(safeStorage(), initialSave);
+    this.sim = createSim(this.level, initialSave);
     this.buildWorldVisuals();
     this.handleResize(this.scale.gameSize);
 
@@ -229,6 +259,7 @@ export class GameScene extends Phaser.Scene {
     this.syncCameraAndVisuals(false);
     this.hud.setShopOpen(false);
     this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
+    postNativeMessage({ type: 'ready', save: cloneSave(this.sim.shop) });
 
     this.onProgress?.(1, 'Ready!');
     this.onReady?.();
@@ -506,10 +537,13 @@ export class GameScene extends Phaser.Scene {
     const ok = this.sim.buyUpgrade(item);
     if (ok) {
       save(safeStorage(), this.sim.shop);
+      postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
+      postNativeMessage({ type: 'haptic', style: 'success' });
       this.audio.playSfx('buy', 0.72);
       this.hud.updateShop(this.sim.shop);
       this.hud.updateHud(this.sim.player, this.computeWaveDistance(), this.audio.isMuted());
     } else {
+      postNativeMessage({ type: 'haptic', style: 'error' });
       this.audio.playSfx('nobuy', 0.65);
     }
     return ok;
@@ -518,6 +552,7 @@ export class GameScene extends Phaser.Scene {
   openShopNow(): void {
     this.sim.openShop();
     save(safeStorage(), this.sim.shop);
+    postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
     if (!this.shopOpenedOnce) {
       this.shopOpenedOnce = true;
       this.audio.onShopOpen();
@@ -527,6 +562,7 @@ export class GameScene extends Phaser.Scene {
 
   restartRun(): void {
     save(safeStorage(), this.sim.shop);
+    postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
     this.sim = createSim(this.level, load(safeStorage()));
     window.__sim = this.sim;
     this.rebindVisualsToSim();
@@ -612,13 +648,23 @@ export class GameScene extends Phaser.Scene {
         this.stepCount += 1;
 
         for (const ev of events) {
-          if (ev.type === 'coin') {
+          if (ev.type === 'jump') {
+            postNativeMessage({ type: 'haptic', style: 'light' });
+          } else if (ev.type === 'coin') {
+            save(safeStorage(), this.sim.shop);
+            postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
+            postNativeMessage({ type: 'haptic', style: 'light' });
             this.audio.playSfx('coinpickup', 0.55);
+          } else if (ev.type === 'knock') {
+            postNativeMessage({ type: 'haptic', style: 'light' });
           } else if (ev.type === 'powerup') {
+            postNativeMessage({ type: 'haptic', style: 'success' });
             this.audio.playSfx('Powerup', 0.65);
           } else if (ev.type === 'hurt') {
+            postNativeMessage({ type: 'haptic', style: 'warning' });
             this.audio.playSfx('grunt', 0.72);
           } else if (ev.type === 'shop') {
+            postNativeMessage({ type: 'haptic', style: 'heavy' });
             this.openShopNow();
             break;
           }

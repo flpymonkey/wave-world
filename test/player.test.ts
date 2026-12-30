@@ -58,15 +58,15 @@ function settle(sim: ReturnType<typeof createSim>, steps = 30) {
 }
 
 describe('player', () => {
-  it('moves 5 +/- 0.2 units right when holding right for 60 steps', () => {
+  it('moves 8.5 +/- 0.2 units right when holding right for 60 steps', () => {
     const sim = createSim(makeLevel());
     settle(sim);
     const startX = sim.player.x;
     for (let i = 0; i < 60; i++) {
       sim.step({ left: false, right: true, jump: false, down: false });
     }
-    expect(sim.player.x - startX).toBeCloseTo(5, 1);
-    expect(Math.abs(sim.player.x - startX - 5)).toBeLessThanOrEqual(0.2);
+    expect(sim.player.x - startX).toBeCloseTo(8.5, 1);
+    expect(Math.abs(sim.player.x - startX - 8.5)).toBeLessThanOrEqual(0.2);
     expect(sim.player.facingRight).toBe(true);
     expect(sim.player.running).toBe(true);
     expect(sim.player.state).toBe('run');
@@ -119,7 +119,149 @@ describe('player', () => {
       maxY = Math.max(maxY, sim.player.y);
     }
     expect(maxY - startY).toBeGreaterThan(4);
-    expect(maxY - startY).toBeLessThan(8); // exact mass=1 check (~6.1u)
+    expect(maxY - startY).toBeLessThan(9); // mass=1, jumpForce=11.2, lift=0.65 (~7.04u)
+  });
+
+  it('allows coyote-time jump within ~100ms of leaving a ledge and rejects after ~200ms', () => {
+    const ledge: Entity = {
+      id: 2,
+      kind: 'ground',
+      x: 0,
+      y: -1,
+      rotationDeg: 0,
+      body: 'static',
+      mass: 0,
+      hazard: false,
+      shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [10, 2] }],
+    };
+
+    // Case A: jump ~100ms after leaving ledge -> succeeds
+    const simOk = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [ledge, makePlayerEntity({ x: 4.5, y: 1.3561 })],
+    });
+    settle(simOk, 15);
+    expect(simOk.player.grounded).toBe(true);
+
+    let leftLedge = false;
+    for (let i = 0; i < 30; i++) {
+      simOk.step({ left: false, right: true, jump: false, down: false });
+      if (!simOk.player.grounded) {
+        leftLedge = true;
+        break;
+      }
+    }
+    expect(leftLedge).toBe(true);
+
+    // Wait 5 more steps (~100ms total since last grounded contact)
+    for (let i = 0; i < 5; i++) {
+      simOk.step({ left: false, right: true, jump: false, down: false });
+    }
+    const evOk = simOk.step({ left: false, right: true, jump: true, down: false });
+    expect(evOk.some((e) => e.type === 'jump')).toBe(true);
+    expect(simOk.player.vy).toBeGreaterThan(8);
+
+    // Case B: jump ~200ms after leaving ledge -> rejected
+    const simLate = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [ledge, makePlayerEntity({ x: 4.5, y: 1.3561 })],
+    });
+    settle(simLate, 15);
+    for (let i = 0; i < 30; i++) {
+      simLate.step({ left: false, right: true, jump: false, down: false });
+      if (!simLate.player.grounded) break;
+    }
+    for (let i = 0; i < 12; i++) {
+      simLate.step({ left: false, right: true, jump: false, down: false });
+    }
+    const evLate = simLate.step({ left: false, right: true, jump: true, down: false });
+    expect(evLate.some((e) => e.type === 'jump')).toBe(false);
+  });
+
+  it('buffers a jump pressed ~80ms before landing and auto-jumps on touch', () => {
+    const sim = createSim(makeLevel([], { x: 0, y: 4.0 }));
+    // Touchdown occurs on step 44 (first post-landing pre-step is step 45);
+    // press jump on step 40 (5 steps = ~83ms before step 45).
+    for (let i = 0; i < 39; i++) {
+      sim.step(NO_INPUT);
+    }
+    expect(sim.player.grounded).toBe(false);
+
+    // Single-frame jump press in mid-air before landing
+    const pressEv = sim.step({ left: false, right: false, jump: true, down: false });
+    expect(pressEv.some((e) => e.type === 'jump')).toBe(false);
+
+    // Release jump and wait up to 10 steps for touchdown -> auto-jump fires!
+    let autoJumped = false;
+    for (let i = 0; i < 12; i++) {
+      const ev = sim.step(NO_INPUT);
+      if (ev.some((e) => e.type === 'jump')) {
+        autoJumped = true;
+        break;
+      }
+    }
+    expect(autoJumped).toBe(true);
+    expect(sim.player.vy).toBeGreaterThan(8);
+  });
+
+  it('grants a higher jump apex off a rising kinematic platform than a static floor', () => {
+    // Baseline static floor jump
+    const staticSim = createSim(makeLevel());
+    settle(staticSim);
+    const staticStartY = staticSim.player.y;
+    staticSim.step({ left: false, right: false, jump: true, down: false });
+    let staticMaxY = staticSim.player.y;
+    for (let i = 0; i < 90; i++) {
+      staticSim.step(NO_INPUT);
+      staticMaxY = Math.max(staticMaxY, staticSim.player.y);
+    }
+    const staticApex = staticMaxY - staticStartY;
+
+    // Rising kinematic platform (wave-crest analogue)
+    const risingPlat: Entity = {
+      id: 3,
+      kind: 'rising_wave',
+      x: 0,
+      y: -1,
+      rotationDeg: 0,
+      body: 'kinematic',
+      mass: 0,
+      hazard: false,
+      shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [20, 2] }],
+    };
+    const waveSim = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [risingPlat, makePlayerEntity({ x: 0, y: 1.4 })],
+    });
+    let platBody = null;
+    for (let b = waveSim.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 3) platBody = b;
+    }
+    expect(platBody).not.toBeNull();
+    platBody!.setLinearVelocity({ x: 0, y: 5 } as never);
+    for (let i = 0; i < 15; i++) {
+      waveSim.step(NO_INPUT);
+    }
+    expect(waveSim.player.grounded).toBe(true);
+    const waveStartY = waveSim.player.y;
+    const jumpEv = waveSim.step({ left: false, right: false, jump: true, down: false });
+    expect(jumpEv.some((e) => e.type === 'jump')).toBe(true);
+    // Stop platform motion after launch so apex comparison measures pure jump height
+    platBody!.setLinearVelocity({ x: 0, y: 0 } as never);
+    let waveMaxY = waveSim.player.y;
+    for (let i = 0; i < 120; i++) {
+      waveSim.step(NO_INPUT);
+      waveMaxY = Math.max(waveMaxY, waveSim.player.y);
+    }
+    const waveApex = waveMaxY - waveStartY;
+    expect(waveApex).toBeGreaterThan(staticApex + 1.0);
   });
 
   it('takes 10 HP on hazard contact, stays 90 after 2s, drops to 80 after 3s', () => {
@@ -211,16 +353,43 @@ describe('player', () => {
     expect(shopEmitted).toBe(true);
   });
 
-  it('self-rights rotation > 10 deg by 3 deg/step and deals crush damage when |rot| > 86 deg', () => {
+  it('self-rights rotation > 10 deg by 4 deg/step and grants 0.30s crush grace when |rot| > 86 deg', () => {
     const sim = createSim(makeLevel([], { x: 0, y: 5, rotationDeg: 25 }));
     sim.step(NO_INPUT);
-    expect(sim.player.rotationDeg).toBeCloseTo(22, 0);
+    expect(sim.player.rotationDeg).toBeCloseTo(21, 0);
     expect(sim.player.health).toBe(100);
 
-    const simCrushed = createSim(makeLevel([], { x: 0, y: 5, rotationDeg: 95 }));
-    const ev1 = simCrushed.step(NO_INPUT);
-    expect(ev1).toBeDefined();
+    // Stay pinned beyond 86 deg: first 17 steps (0.283s) deal 0 damage, step 18 (0.30s) deals 1 HP.
+    const simCrushed = createSim(makeLevel([], { x: 0, y: 5, rotationDeg: 175 }));
+    for (let i = 0; i < 17; i++) {
+      simCrushed.step(NO_INPUT);
+    }
+    expect(simCrushed.player.rotationDeg).toBeCloseTo(175 - 17 * 4, 0);
+    expect(simCrushed.player.health).toBe(100);
+
+    simCrushed.step(NO_INPUT);
+    expect(simCrushed.player.rotationDeg).toBeCloseTo(175 - 18 * 4, 0);
     expect(simCrushed.player.health).toBe(99);
-    expect(simCrushed.player.rotationDeg).toBeCloseTo(92, 0);
+  });
+
+  it('clamps and decays excessive horizontal recoil velocity while preserving gravity', () => {
+    const sim = createSim(makeLevel([], { x: 0, y: 8 }));
+    let playerBody = null;
+    for (let b = sim.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { isPlayer?: boolean } | null;
+      if (ud?.isPlayer) playerBody = b;
+    }
+    expect(playerBody).not.toBeNull();
+    playerBody!.setLinearVelocity({ x: -25, y: 0 } as never);
+
+    sim.step(NO_INPUT);
+    expect(sim.player.vx).toBeGreaterThanOrEqual(-4.5);
+    expect(sim.player.vx).toBeLessThan(0);
+    expect(sim.player.vy).toBeLessThan(-0.1);
+
+    for (let i = 0; i < 29; i++) {
+      sim.step(NO_INPUT);
+    }
+    expect(sim.player.vx).toBe(0);
   });
 });

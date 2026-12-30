@@ -75,7 +75,7 @@ describe('pickups', () => {
     expect(sim.getEntity(10)!.alive).toBe(false);
   });
 
-  it('speed pickup grants 7.5 u/s for 5s then returns cleanly to 5 u/s', () => {
+  it('speed pickup grants 12.75 u/s for 5s then returns cleanly to 8.5 u/s', () => {
     const sim = createSim({
       gravity: -9.81,
       viewHalfHeight: 10.584,
@@ -84,20 +84,20 @@ describe('pickups', () => {
     });
     const ev = sim.step(NO_INPUT);
     expect(ev.some((e) => e.type === 'powerup' && e.kind === 'speed')).toBe(true);
-    expect(sim.player.speed).toBeCloseTo(7.5, 6);
+    expect(sim.player.speed).toBeCloseTo(12.75, 6);
     expect(sim.player.speedBoostRemaining).toBeCloseTo(5.0, 5);
 
     for (let i = 0; i < 299; i++) {
       sim.step(NO_INPUT);
     }
-    expect(sim.player.speed).toBeCloseTo(7.5, 6);
+    expect(sim.player.speed).toBeCloseTo(12.75, 6);
 
     sim.step(NO_INPUT);
-    expect(sim.player.speed).toBeCloseTo(5.0, 6);
+    expect(sim.player.speed).toBeCloseTo(8.5, 6);
     expect(sim.player.speedBoostRemaining).toBe(0);
   });
 
-  it('overlapping speed pickups 1s apart refresh timer and end back at 5 (no stuck boost)', () => {
+  it('overlapping speed pickups 1s apart refresh timer and end back at 8.5 (no stuck boost)', () => {
     const sim = createSim({
       gravity: -9.81,
       viewHalfHeight: 10.584,
@@ -106,11 +106,11 @@ describe('pickups', () => {
         makeFloor(),
         makePlayerEntity(0, 1.4),
         makePickup(11, 'speed', 0, 1.4),
-        makePickup(12, 'speed', 7.5, 1.4),
+        makePickup(12, 'speed', 12.75, 1.4),
       ],
     });
     sim.step(NO_INPUT);
-    expect(sim.player.speed).toBeCloseTo(7.5, 6);
+    expect(sim.player.speed).toBeCloseTo(12.75, 6);
 
     // Run right for 1 second (60 steps) to hit second speed pickup
     let secondPicked = false;
@@ -121,18 +121,18 @@ describe('pickups', () => {
       }
     }
     expect(secondPicked).toBe(true);
-    expect(sim.player.speed).toBeCloseTo(7.5, 6); // never stacks to 11.25!
+    expect(sim.player.speed).toBeCloseTo(12.75, 6); // never stacks to 19.125!
     expect(sim.player.speedBoostRemaining).toBeGreaterThan(4.5);
 
     // Wait 5 full seconds (300 steps)
     for (let i = 0; i < 300; i++) {
       sim.step(NO_INPUT);
     }
-    expect(sim.player.speed).toBeCloseTo(5.0, 6);
+    expect(sim.player.speed).toBeCloseTo(8.5, 6);
     expect(sim.player.speedBoostRemaining).toBe(0);
   });
 
-  it('jump pickup grants 15 jumpForce for 5s then returns cleanly to 10', () => {
+  it('jump pickup grants 16.8 jumpForce for 5s then returns cleanly to 11.2', () => {
     const sim = createSim({
       gravity: -9.81,
       viewHalfHeight: 10.584,
@@ -140,11 +140,11 @@ describe('pickups', () => {
       entities: [makeFloor(), makePlayerEntity(0, 1.4), makePickup(13, 'jump', 0, 1.4)],
     });
     sim.step(NO_INPUT);
-    expect(sim.player.jumpForce).toBeCloseTo(15, 6);
+    expect(sim.player.jumpForce).toBeCloseTo(16.8, 6);
     for (let i = 0; i < 300; i++) {
       sim.step(NO_INPUT);
     }
-    expect(sim.player.jumpForce).toBeCloseTo(10, 6);
+    expect(sim.player.jumpForce).toBeCloseTo(11.2, 6);
     expect(sim.player.jumpBoostRemaining).toBe(0);
   });
 
@@ -193,5 +193,25 @@ describe('pickups', () => {
     const ev = sim.step(NO_INPUT);
     expect(ev.some((e) => e.type === 'coin')).toBe(true);
     expect(sim.player.grounded).toBe(false);
+  });
+
+  it('magnetizes nearby coin (3.5u away) into player without grounding a mid-air player', () => {
+    const sim = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [makePlayerEntity(0, 10), makePickup(16, 'coin', 3.5, 10)],
+    });
+    let collected = false;
+    for (let i = 0; i < 15 && !collected; i++) {
+      const ev = sim.step(NO_INPUT);
+      if (ev.some((e) => e.type === 'coin' && e.entityId === 16)) {
+        collected = true;
+      }
+      expect(sim.player.grounded).toBe(false);
+    }
+    expect(collected).toBe(true);
+    expect(sim.player.coins).toBe(1);
+    expect(sim.getEntity(16)!.alive).toBe(false);
   });
 });

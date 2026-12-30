@@ -83,7 +83,7 @@ describe('shop', () => {
     expect(state.bought.jump).toBe(5);
   });
 
-  it('applies compounded upgrades on next run (2 speed purchases -> 5 * 1.5625)', () => {
+  it('applies compounded upgrades on next run (2 speed purchases -> 8.5 * 1.5625)', () => {
     const state = emptySave();
     state.coins = 100;
     expect(buy(state, 'speed')).toBe(true);
@@ -92,12 +92,12 @@ describe('shop', () => {
     expect(buy(state, 'jump')).toBe(true);
 
     const sim = createSim(makeMinimalLevel(), state);
-    expect(sim.player.baseSpeed).toBeCloseTo(5 * 1.5625, 6);
-    expect(sim.player.speed).toBeCloseTo(5 * 1.5625, 6);
+    expect(sim.player.baseSpeed).toBeCloseTo(8.5 * 1.5625, 6);
+    expect(sim.player.speed).toBeCloseTo(8.5 * 1.5625, 6);
     expect(sim.player.maxHealth).toBeCloseTo(100 * 1.25, 6);
     expect(sim.player.health).toBeCloseTo(100 * 1.25, 6);
-    expect(sim.player.baseJumpForce).toBeCloseTo(10 * 1.25, 6);
-    expect(sim.player.jumpForce).toBeCloseTo(10 * 1.25, 6);
+    expect(sim.player.baseJumpForce).toBeCloseTo(11.2 * 1.25, 6);
+    expect(sim.player.jumpForce).toBeCloseTo(11.2 * 1.25, 6);
     expect(sim.player.coins).toBe(state.coins);
   });
 
@@ -108,7 +108,7 @@ describe('shop', () => {
     expect(sim.buyUpgrade('speed')).toBe(true);
     expect(sim.player.coins).toBe(40);
     expect(sim.shop.coins).toBe(40);
-    expect(sim.player.baseSpeed).toBeCloseTo(5 * 1.25, 6);
+    expect(sim.player.baseSpeed).toBeCloseTo(8.5 * 1.25, 6);
     expect(sim.buyUpgrade('health')).toBe(true);
     expect(sim.player.maxHealth).toBeCloseTo(125, 6);
     expect(sim.player.coins).toBe(30);

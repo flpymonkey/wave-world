@@ -41,7 +41,7 @@ function makeFloor(id = 1, y = -1): Entity {
 }
 
 describe('entities', () => {
-  it('moves chasing wave 8 u in 60 steps, syncs child killcollider, and emits shop on player contact', () => {
+  it('moves chasing wave from ~6.8 u/s start ramp, syncs child killcollider, and emits shop on player contact', () => {
     const level: LevelData = {
       gravity: -9.81,
       viewHalfHeight: 10.584,
@@ -94,12 +94,14 @@ describe('entities', () => {
     }
     const wave = sim.getEntity(876)!;
     const killer = sim.getEntity(282)!;
-    expect(wave.x).toBeCloseTo(8, 2);
-    expect(killer.x).toBeCloseTo(-12, 2);
+    expect(wave.x).toBeGreaterThan(6.7);
+    expect(wave.x).toBeLessThan(7.0);
+    expect(killer.x).toBeGreaterThan(-13.3);
+    expect(killer.x).toBeLessThan(-13.0);
     expect(sim.player.isShopOpen).toBe(false);
 
     let shopEvents = 0;
-    for (let i = 0; i < 30 && !sim.player.isShopOpen; i++) {
+    for (let i = 0; i < 40 && !sim.player.isShopOpen; i++) {
       const ev = sim.step(NO_INPUT);
       shopEvents += ev.filter((e) => e.type === 'shop').length;
     }
@@ -108,6 +110,173 @@ describe('entities', () => {
     const waveXAtShop = sim.getEntity(876)!.x;
     sim.step(NO_INPUT);
     expect(sim.getEntity(876)!.x).toBe(waveXAtShop);
+  });
+
+  it('ramps chasing wave speed toward 9.4 u/s over 45s and rubber-bands gently when gap > 45', () => {
+    const makeWaveLevel = (playerX: number): LevelData => ({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        {
+          id: 1,
+          kind: 'ground',
+          x: playerX,
+          y: -1,
+          rotationDeg: 0,
+          body: 'static',
+          mass: 0,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1200, 2] }],
+        },
+        makePlayerEntity(playerX, 1.4),
+        {
+          id: 876,
+          kind: 'wave large basic',
+          x: 0,
+          y: 0,
+          rotationDeg: 0,
+          body: 'kinematic',
+          mass: 0,
+          hazard: false,
+          freezeRotation: true,
+          chasingWave: { vx: 8, vyAmp: 0, animSpeed: 0.1 },
+          shapes: [
+            {
+              kind: 'edge',
+              sensor: true,
+              oneWay: false,
+              offset: [0, 0],
+              points: [
+                [-5, 20],
+                [0, -5],
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const getBodyById = (sim: ReturnType<typeof createSim>, id: number) => {
+      for (let b = sim.world.getBodyList(); b; b = b.getNext()) {
+        const ud = b.getUserData() as { def?: { id?: number } } | null;
+        if (ud?.def?.id === id) return b;
+      }
+      return null;
+    };
+
+    // 1. Rubber-band test at t=0 with gap=100 (>45 -> capped at +2.2 -> vx=9.0)
+    const simGap = createSim(makeWaveLevel(100));
+    simGap.step(NO_INPUT);
+    expect(getBodyById(simGap, 876)!.getLinearVelocity().x).toBeCloseTo(9.0, 2);
+
+    // 2. Ramp test over 45s (2700 steps) keeping player ahead within 45u gap
+    const simRamp = createSim(makeWaveLevel(20));
+    const playerBody = getBodyById(simRamp, 358)!;
+    const waveBody = getBodyById(simRamp, 876)!;
+    for (let i = 0; i < 2700; i++) {
+      playerBody.setTransform({ x: waveBody.getPosition().x + 20, y: 1.4 } as never, 0);
+      simRamp.step(NO_INPUT);
+    }
+    expect(waveBody.getLinearVelocity().x).toBeCloseTo(9.4, 2);
+  });
+
+  it('knocks lightweight dynamic props (mass <= 15) on contact but ignores heavy props (mass > 15)', () => {
+    const simLight = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makeFloor(),
+        makePlayerEntity(0, 1.4),
+        {
+          id: 400,
+          kind: 'crate',
+          x: 2.0,
+          y: 0.6,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 5,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1.2, 1.2] }],
+        },
+      ],
+    });
+    let knockEventSeen = false;
+    for (let i = 0; i < 30 && !knockEventSeen; i++) {
+      const ev = simLight.step({ left: false, right: true, jump: false, down: false });
+      if (ev.some((e) => e.type === 'knock' && e.entityId === 400)) knockEventSeen = true;
+    }
+    expect(knockEventSeen).toBe(true);
+    let crateBody = null;
+    for (let b = simLight.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 400) crateBody = b;
+    }
+    expect(crateBody).not.toBeNull();
+    expect(crateBody!.getLinearVelocity().x).toBeGreaterThan(2);
+    expect(crateBody!.getAngularVelocity()).toBeLessThan(0);
+
+    const simHeavy = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makeFloor(),
+        makePlayerEntity(0, 1.4),
+        {
+          id: 401,
+          kind: 'house',
+          x: 3.2,
+          y: 2.0,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 1000,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [4, 4] }],
+        },
+      ],
+    });
+    let heavyKnockSeen = false;
+    for (let i = 0; i < 30; i++) {
+      const ev = simHeavy.step({ left: false, right: true, jump: false, down: false });
+      if (ev.some((e) => e.type === 'knock' && e.entityId === 401)) heavyKnockSeen = true;
+    }
+    expect(heavyKnockSeen).toBe(false);
+    let houseBody = null;
+    for (let b = simHeavy.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 401) houseBody = b;
+    }
+    expect(houseBody).not.toBeNull();
+    expect(Math.abs(houseBody!.getLinearVelocity().x)).toBeLessThan(0.5);
+
+    const simTree = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makeFloor(),
+        makePlayerEntity(0, 1.4),
+        {
+          id: 402,
+          kind: 'tree',
+          x: 2.0,
+          y: 1.5,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 1,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1.0, 3.0] }],
+        },
+      ],
+    });
+    let treeKnockSeen = false;
+    for (let i = 0; i < 30; i++) {
+      const ev = simTree.step({ left: false, right: true, jump: false, down: false });
+      if (ev.some((e) => e.type === 'knock' && e.entityId === 402)) treeKnockSeen = true;
+    }
+    expect(treeKnockSeen).toBe(false);
   });
 
   it('keeps activateWhenRender house static until in view, then switches to dynamic with eventualMass', () => {

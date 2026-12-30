@@ -37,6 +37,19 @@ import {
 
 export const FIXED_DT = 1 / 60;
 export const MAX_STEPS_PER_FRAME = 5;
+export const CHASING_WAVE_START_VX = 6.8;
+export const CHASING_WAVE_MAX_VX = 9.4;
+export const CHASING_WAVE_RAMP_SEC = 45;
+export const CHASING_WAVE_RUBBERBAND_GAP = 45;
+export const CHASING_WAVE_RUBBERBAND_GAIN = 0.05;
+export const CHASING_WAVE_RUBBERBAND_MAX = 2.2;
+export const CHAOTIC_PROP_MAX_MASS = 15;
+export const PROP_KNOCK_COOLDOWN_SEC = 0.25;
+export const COIN_MAGNET_RADIUS = 4.2;
+export const COIN_MAGNET_PULL_SPEED = 22;
+export const COIN_MAGNET_COLLECT_RADIUS = 1.6;
+
+const NON_KNOCKABLE_PROP_KINDS = new Set(['tree']);
 
 export type SimSnapshot = {
   time: number;
@@ -87,6 +100,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
   const entityById = new Map<number, SimEntity>();
   const waveBitRuntimes: EntityRuntime[] = [];
   const chasingWaveRuntimes: EntityRuntime[] = [];
+  const coinRuntimes: EntityRuntime[] = [];
   const killChildLinks: Array<{ runtime: EntityRuntime; parent: EntityRuntime }> = [];
   const activateWhenRenderRuntimes: EntityRuntime[] = [];
   const ignoredPairs = new Set<number>();
@@ -171,7 +185,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
           shape,
           isSensor,
           density: isSensor ? 0 : planckType === 'dynamic' || isStaticAwaitActivation ? 1 : 0,
-          friction: isSensor ? 0 : UNITY_DEFAULT_FRICTION,
+          friction: isSensor ? 0 : isPlayer ? 0.12 : UNITY_DEFAULT_FRICTION,
           restitution: isSensor ? 0 : UNITY_DEFAULT_RESTITUTION,
           filterCategoryBits: filter.filterCategoryBits,
           filterMaskBits: filter.filterMaskBits,
@@ -269,6 +283,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
     if (isPlayer) playerRuntime = runtime;
     if (isWaveBit) waveBitRuntimes.push(runtime);
     if (isChasingWave) chasingWaveRuntimes.push(runtime);
+    if (pickupKind === 'coin') coinRuntimes.push(runtime);
     if (isStaticAwaitActivation) activateWhenRenderRuntimes.push(runtime);
   }
 
@@ -313,6 +328,8 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
   let pendingKillIds: number[] = [];
   let pendingPickups: Array<{ entityId: number; pickupKind: PickupKind }> = [];
   let pendingHazardIds: number[] = [];
+  let pendingPropKnocks: number[] = [];
+  const propKnockCooldowns = new Map<number, number>();
   let pendingShopOpen = false;
   let totTime = 0;
 
@@ -424,6 +441,19 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
         if (other.isHazard && !other.isSensor) {
           activeHazardContacts.set(selfFix === fA ? fB : fA, other.entityId);
           pendingHazardIds.push(other.entityId);
+        }
+        if (
+          !other.isHazard &&
+          !other.isSensor &&
+          !other.isChasingWave &&
+          !other.isKillZone &&
+          !other.isOneWay &&
+          !other.isPlayer &&
+          other.pickupKind === undefined &&
+          other.kind !== 'wavebit' &&
+          !NON_KNOCKABLE_PROP_KINDS.has(other.kind.toLowerCase())
+        ) {
+          pendingPropKnocks.push(other.entityId);
         }
       } else if (self.isFootSensor && other.pickupKind !== undefined) {
         // Also allow foot sensor touching a pickup to collect it cleanly
@@ -541,9 +571,21 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       }
 
       // 5. Chasing waves & synced child killcolliders
+      const rampT = Math.min(1, totTime / CHASING_WAVE_RAMP_SEC);
+      const baseTargetVx =
+        CHASING_WAVE_START_VX + (CHASING_WAVE_MAX_VX - CHASING_WAVE_START_VX) * rampT;
       for (const cw of chasingWaveRuntimes) {
         if (!cw.body || !cw.state.alive || !cw.def.chasingWave) continue;
-        const vx = cw.def.chasingWave.vx;
+        const scaleFactor = cw.def.chasingWave.vx / 8;
+        const gap = playerRuntime ? playerRuntime.state.x - cw.state.x : 0;
+        const rubberBand =
+          gap > CHASING_WAVE_RUBBERBAND_GAP
+            ? Math.min(
+                CHASING_WAVE_RUBBERBAND_MAX,
+                (gap - CHASING_WAVE_RUBBERBAND_GAP) * CHASING_WAVE_RUBBERBAND_GAIN,
+              )
+            : 0;
+        const vx = (baseTargetVx + rubberBand) * scaleFactor;
         const vy = cw.def.chasingWave.vyAmp * Math.sin(totTime);
         tmpVel.set(vx, vy);
         cw.body.setLinearVelocity(tmpVel);
@@ -558,7 +600,7 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       // 6. Player timers, input motion, jump, self-righting & crush damage
       playerController.tickTimers(FIXED_DT);
       const jumpedThisStep = playerController.applyPreStepMotion(input, FIXED_DT, events);
-      const crushedToZero = playerController.applySelfRighting();
+      const crushedToZero = playerController.applySelfRighting(FIXED_DT);
       if (crushedToZero) {
         playerController.syncFromBody();
         triggerShop(events);
@@ -569,12 +611,42 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
       pendingKillIds = [];
       pendingPickups = [];
       pendingHazardIds = [];
+      pendingPropKnocks = [];
       pendingShopOpen = false;
 
       // 7. Step Box2D world (6 velocity / 2 position iterations for smooth mobile 60 FPS)
       world.step(FIXED_DT, 6, 2);
 
       // 8. Drain post-step mutation queues safely outside world.step
+      // 8a0. Smooth coin magnet: pull nearby coins toward player and collect reliably
+      if (playerRuntime?.body && !pendingShopOpen && coinRuntimes.length > 0) {
+        const pPos = playerRuntime.body.getPosition();
+        const magnetRadiusSq = COIN_MAGNET_RADIUS * COIN_MAGNET_RADIUS;
+        for (let i = 0; i < coinRuntimes.length; i++) {
+          const rt = coinRuntimes[i];
+          if (!rt.state.alive || !rt.body || consumedPickups.has(rt.def.id)) continue;
+          const cPos = rt.body.getPosition();
+          const dx = pPos.x - cPos.x;
+          const dy = pPos.y - cPos.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > magnetRadiusSq) continue;
+          const dist = Math.sqrt(distSq);
+          if (dist <= COIN_MAGNET_COLLECT_RADIUS) {
+            consumedPickups.add(rt.def.id);
+            pendingPickups.push({ entityId: rt.def.id, pickupKind: 'coin' });
+          } else {
+            const stepDist = Math.min(dist, COIN_MAGNET_PULL_SPEED * FIXED_DT);
+            const nx = cPos.x + (dx / dist) * stepDist;
+            const ny = cPos.y + (dy / dist) * stepDist;
+            rt.body.setTransform(new planck.Vec2(nx, ny), rt.body.getAngle());
+            if (dist - stepDist <= COIN_MAGNET_COLLECT_RADIUS) {
+              consumedPickups.add(rt.def.id);
+              pendingPickups.push({ entityId: rt.def.id, pickupKind: 'coin' });
+            }
+          }
+        }
+      }
+
       // 8a. Pickups first (so shield picked up on same step protects against hazard!)
       for (const pickup of pendingPickups) {
         const rt = runtimeById.get(pickup.entityId);
@@ -603,6 +675,43 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
         if (!rt || !rt.state.alive || rt.isPlayer) continue;
         destroyEntityRuntime(rt);
         events.push({ type: 'kill', entityId: killId });
+      }
+
+      // 8b2. Chaotic prop knocks (lightweight dynamic props bumped by player)
+      if (pendingPropKnocks.length > 0) {
+        const knockedSet = new Set(pendingPropKnocks);
+        for (const propId of knockedSet) {
+          if (totTime < (propKnockCooldowns.get(propId) ?? -1)) continue;
+          const rt = runtimeById.get(propId);
+          if (
+            !rt ||
+            !rt.state.alive ||
+            !rt.body ||
+            rt.body.getType() !== 'dynamic' ||
+            rt.body.getMass() > CHAOTIC_PROP_MAX_MASS ||
+            NON_KNOCKABLE_PROP_KINDS.has(rt.def.kind.toLowerCase())
+          ) {
+            continue;
+          }
+          const mass = rt.body.getMass();
+          const dx = rt.state.x - playerController.state.x;
+          const dir = dx > 0 ? 1 : dx < 0 ? -1 : playerController.state.facingRight ? 1 : -1;
+          rt.body.applyLinearImpulse(
+            new planck.Vec2(mass * dir * 6.5, mass * 5.2),
+            rt.body.getWorldCenter(),
+            true,
+          );
+          rt.body.applyAngularImpulse(-dir * mass * 2.4, true);
+          const v = rt.body.getLinearVelocity();
+          const clampedVx = Math.max(-22, Math.min(22, v.x));
+          const clampedVy = Math.max(-18, Math.min(18, v.y));
+          if (clampedVx !== v.x || clampedVy !== v.y) {
+            tmpVel.set(clampedVx, clampedVy);
+            rt.body.setLinearVelocity(tmpVel);
+          }
+          propKnockCooldowns.set(propId, totTime + PROP_KNOCK_COOLDOWN_SEC);
+          events.push({ type: 'knock', kind: rt.def.kind, entityId: rt.def.id });
+        }
       }
 
       // 8c. Sync all entity states from Box2D bodies
@@ -643,9 +752,10 @@ export function createSim(level: LevelData, initialSave?: Save): Sim {
         }
       }
 
-      // 8f. Grounded check & player state sync
+      // 8f. Grounded check, horizontal recoil damping & player state sync
       const playerPrevBottomY = playerRuntime ? playerRuntime.prevBottomY : playerController.state.y;
       playerController.updateGrounded(footContacts, playerPrevBottomY, jumpedThisStep);
+      playerController.dampHorizontalVelocity();
       playerController.syncFromBody();
 
       // 8g. Shop open transition (chasing wave, killcollider, or 0 HP)

@@ -79,4 +79,32 @@ describe('real level integration', () => {
     expect(sim.player.x).toBeGreaterThan(startX + 2);
     expect(maxWaveDelta).toBeGreaterThan(0.1);
   });
+
+  it('lets a Run-1 player holding right with occasional jumps survive 10s ahead of the chasing wave', () => {
+    const sim = createSim(level);
+    for (let i = 0; i < 600; i++) {
+      const viewBounds = {
+        minX: sim.player.x - 10,
+        maxX: sim.player.x + 40,
+        minY: sim.player.y - 12,
+        maxY: sim.player.y + 16,
+      };
+      sim.step(
+        {
+          left: false,
+          right: true,
+          jump: i % 75 === 15,
+          down: false,
+        },
+        viewBounds,
+      );
+      if (sim.player.isShopOpen) break;
+    }
+
+    const chasingWaves = sim.entities.filter((e) => e.chasingWave != null && e.alive);
+    expect(chasingWaves.length).toBeGreaterThan(0);
+    const leadWaveX = Math.max(...chasingWaves.map((w) => w.x));
+    expect(sim.player.isShopOpen).toBe(false);
+    expect(sim.player.x - leadWaveX).toBeGreaterThan(10);
+  });
 });

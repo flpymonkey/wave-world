@@ -8,3 +8,9 @@ playwright-report/
 .DS_Store
 __pycache__/
 *.pyc
+expo-ios/node_modules/
+expo-ios/.expo/
+expo-ios/dist/
+expo-ios/ios/
+expo-ios/android/
+

@@ -16,6 +16,9 @@ export type StorageLike = {
 
 export const MAX_PURCHASES = 5;
 export const SAVE_KEY = 'waveworld_save_v1';
+export const BASE_MAX_HEALTH = 100;
+export const BASE_JUMP_FORCE = 11.2;
+export const BASE_RUN_SPEED = 8.5;
 
 const SHOP_ITEMS: readonly ShopItem[] = ['jump', 'health', 'speed'];
 
@@ -113,8 +116,8 @@ export function computeUpgradedStats(s: Save): {
   baseSpeed: number;
 } {
   return {
-    maxHealth: 100 * Math.pow(1.25, s.bought.health),
-    baseJumpForce: 10 * Math.pow(1.25, s.bought.jump),
-    baseSpeed: 5 * Math.pow(1.25, s.bought.speed),
+    maxHealth: BASE_MAX_HEALTH * Math.pow(1.25, s.bought.health),
+    baseJumpForce: BASE_JUMP_FORCE * Math.pow(1.25, s.bought.jump),
+    baseSpeed: BASE_RUN_SPEED * Math.pow(1.25, s.bought.speed),
   };
 }

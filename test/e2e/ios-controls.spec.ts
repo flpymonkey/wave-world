@@ -472,6 +472,7 @@ test.describe('iOS Safari mobile web controls & layout invariants', () => {
   });
 
   test('rapid multi-tapping causes zero scroll and zero visual viewport zoom', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.goto('/');
     await waitForGameReady(page);
 

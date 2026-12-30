@@ -43,6 +43,15 @@ export const HURT_COOLDOWN_SEC = 3.0;
 export const HURT_DAMAGE = 10;
 export const POWERUP_DURATION_SEC = 5.0;
 export const BOOST_MULTIPLIER = 1.5;
+export const COYOTE_TIME_SEC = 0.12;
+export const JUMP_BUFFER_SEC = 0.12;
+export const JUMP_INSTANT_LIFT = 0.65;
+export const CRUSH_GRACE_SEC = 0.30;
+export const SELF_RIGHT_DEG_PER_STEP = 4;
+export const WAVE_CREST_JUMP_RATIO = 0.35;
+export const WAVE_CREST_JUMP_MAX = 2.2;
+export const PLAYER_VX_DAMPING = 0.72;
+export const PLAYER_MAX_RECOIL_VX = 4.5;
 
 const TIMER_EPS = 1e-5;
 
@@ -59,6 +68,10 @@ export class PlayerController {
   private prevJump = false;
   private lastDir: -1 | 0 | 1 = 0;
   private moveDir: -1 | 0 | 1 = 0;
+  private coyoteRemaining = 0;
+  private jumpBufferRemaining = 0;
+  private crushTimer = 0;
+  private lastGroundVy = 0;
 
   constructor(body: planck.Body | null, initialX: number, initialY: number, initialRotDeg: number, save: Save) {
     this.body = body;
@@ -120,6 +133,11 @@ export class PlayerController {
     this.state.jumpBoostRemaining = decrementTimer(this.state.jumpBoostRemaining, dt);
     this.state.shieldRemaining = decrementTimer(this.state.shieldRemaining, dt);
     this.state.hurtCooldownRemaining = decrementTimer(this.state.hurtCooldownRemaining, dt);
+    this.coyoteRemaining = decrementTimer(this.coyoteRemaining, dt);
+    this.jumpBufferRemaining = decrementTimer(this.jumpBufferRemaining, dt);
+    if (!this.state.grounded && this.coyoteRemaining === 0) {
+      this.lastGroundVy = 0;
+    }
     this.recomputeEffectiveStats();
   }
 
@@ -169,16 +187,29 @@ export class PlayerController {
     this.prevRight = input.right;
     this.prevJump = input.jump;
 
+    if (jumpJustPressed) {
+      this.jumpBufferRemaining = JUMP_BUFFER_SEC;
+    }
+
     let jumped = false;
+    const canJump =
+      this.jumpBufferRemaining > 0 && (this.state.grounded || this.coyoteRemaining > 0);
 
     if (!this.body) {
       if (moveDir !== 0) {
         this.state.x += moveDir * this.state.speed * dt;
       }
-      if (jumpJustPressed && this.state.grounded) {
+      if (canJump) {
+        const waveBoost = Math.min(
+          WAVE_CREST_JUMP_MAX,
+          Math.max(0, this.lastGroundVy) * WAVE_CREST_JUMP_RATIO,
+        );
         this.state.grounded = false;
-        this.state.y += 1.0;
-        this.state.vy = this.state.jumpForce;
+        this.coyoteRemaining = 0;
+        this.jumpBufferRemaining = 0;
+        this.lastGroundVy = 0;
+        this.state.y += JUMP_INSTANT_LIFT;
+        this.state.vy = this.state.jumpForce + waveBoost;
         jumped = true;
         events.push({ type: 'jump' });
       }
@@ -192,9 +223,17 @@ export class PlayerController {
       changedPos = true;
     }
 
-    if (jumpJustPressed && this.state.grounded) {
+    let waveBoost = 0;
+    if (canJump) {
+      waveBoost = Math.min(
+        WAVE_CREST_JUMP_MAX,
+        Math.max(0, this.lastGroundVy) * WAVE_CREST_JUMP_RATIO,
+      );
       this.state.grounded = false;
-      pos.y += 1.0;
+      this.coyoteRemaining = 0;
+      this.jumpBufferRemaining = 0;
+      this.lastGroundVy = 0;
+      pos.y += JUMP_INSTANT_LIFT;
       changedPos = true;
       jumped = true;
       events.push({ type: 'jump' });
@@ -204,8 +243,13 @@ export class PlayerController {
       this.body.setTransform(pos, this.body.getAngle());
     }
     if (jumped) {
+      const vel = this.body.getLinearVelocity();
+      // Clamp downward velocity before applying impulse so coyote/buffered jumps preserve height.
+      if (vel.y < 0) {
+        this.body.setLinearVelocity(new planck.Vec2(vel.x, 0));
+      }
       this.body.applyLinearImpulse(
-        new planck.Vec2(0, this.state.jumpForce),
+        new planck.Vec2(0, this.state.jumpForce + waveBoost),
         this.body.getWorldCenter(),
         true,
       );
@@ -216,12 +260,12 @@ export class PlayerController {
   }
 
   /**
-   * Mirrors PhysicsTest.cs:
-   * - rotDeg < -10 -> +3 deg
-   * - rotDeg > 10  -> -3 deg
-   * - |rotDeg| > 86 -> lose 1 HP/step (clamped >= 0; triggers shop at 0)
+   * Self-rights tilt toward upright and applies crush grace before draining HP:
+   * - rotDeg < -10 -> +SELF_RIGHT_DEG_PER_STEP deg
+   * - rotDeg > 10  -> -SELF_RIGHT_DEG_PER_STEP deg
+   * - |rotDeg| > 86 for >= CRUSH_GRACE_SEC -> lose 1 HP/step (clamped >= 0; triggers shop at 0)
    */
-  applySelfRighting(): boolean {
+  applySelfRighting(dt: number): boolean {
     let rotDeg = this.body
       ? normalizeAngleDeg(radToDeg(this.body.getAngle()))
       : normalizeAngleDeg(this.state.rotationDeg);
@@ -229,13 +273,13 @@ export class PlayerController {
     const crushed = Math.abs(rotDeg) > 86;
 
     if (rotDeg < -10) {
-      rotDeg += 3;
+      rotDeg += SELF_RIGHT_DEG_PER_STEP;
       if (this.body) {
         this.body.setTransform(this.body.getPosition(), degToRad(rotDeg));
         this.body.setAwake(true);
       }
     } else if (rotDeg > 10) {
-      rotDeg -= 3;
+      rotDeg -= SELF_RIGHT_DEG_PER_STEP;
       if (this.body) {
         this.body.setTransform(this.body.getPosition(), degToRad(rotDeg));
         this.body.setAwake(true);
@@ -245,10 +289,15 @@ export class PlayerController {
     this.state.rotationDeg = normalizeAngleDeg(rotDeg);
 
     if (crushed) {
-      this.state.health = Math.max(0, this.state.health - 1);
-      if (this.state.health === 0) {
-        return true;
+      this.crushTimer += dt;
+      if (this.crushTimer >= CRUSH_GRACE_SEC - 1e-6) {
+        this.state.health = Math.max(0, this.state.health - 1);
+        if (this.state.health === 0) {
+          return true;
+        }
       }
+    } else {
+      this.crushTimer = 0;
     }
     return false;
   }
@@ -273,11 +322,14 @@ export class PlayerController {
   ): void {
     if (jumpedThisStep) {
       this.state.grounded = false;
+      this.coyoteRemaining = 0;
+      this.lastGroundVy = 0;
       return;
     }
 
     const vy = this.body ? this.body.getLinearVelocity().y : this.state.vy;
     let grounded = false;
+    let maxGroundVy = 0;
 
     for (const fixture of footContacts) {
       const meta = fixture.getUserData() as FixtureMeta | null;
@@ -292,10 +344,33 @@ export class PlayerController {
         if (movingUp || !cameFromAbove) continue;
       }
       grounded = true;
-      break;
+      const groundVy = fixture.getBody().getLinearVelocity().y;
+      if (groundVy > maxGroundVy) {
+        maxGroundVy = groundVy;
+      }
     }
 
     this.state.grounded = grounded;
+    if (grounded) {
+      this.coyoteRemaining = COYOTE_TIME_SEC;
+      this.lastGroundVy = Math.max(0, maxGroundVy);
+    } else if (this.coyoteRemaining === 0) {
+      this.lastGroundVy = 0;
+    }
+  }
+
+  dampHorizontalVelocity(): void {
+    if (!this.body) return;
+    const vel = this.body.getLinearVelocity();
+    let vx = vel.x * PLAYER_VX_DAMPING;
+    if (Math.abs(vx) < 0.05) {
+      vx = 0;
+    } else {
+      vx = Math.max(-PLAYER_MAX_RECOIL_VX, Math.min(PLAYER_MAX_RECOIL_VX, vx));
+    }
+    if (vx !== vel.x) {
+      this.body.setLinearVelocity(new planck.Vec2(vx, vel.y));
+    }
   }
 
   syncFromBody(): void {

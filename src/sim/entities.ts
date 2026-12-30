@@ -30,7 +30,7 @@ export type ViewBounds = {
 };
 
 export type SimEvent = {
-  type: 'shop' | 'coin' | 'powerup' | 'hurt' | 'jump' | 'kill';
+  type: 'shop' | 'coin' | 'powerup' | 'hurt' | 'jump' | 'kill' | 'knock';
   kind?: string;
   entityId?: number;
 };
