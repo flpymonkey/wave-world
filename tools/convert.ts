@@ -96,6 +96,23 @@ const DEFAULT_EXTRACTED_DIR = '/home/antigravity/sources/extracted';
 const DEFAULT_ASSETS_DIR = '/home/antigravity/sources/WaveWorld/Assets';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_SPRITE_DIM = 512;
+const MAX_LARGE_SPRITE_DIM = 1024;
+export const LARGE_SPRITE_KEYS = new Set([
+  'back_2',
+  'mountains_back',
+  'middle_mountains',
+  'hill',
+  'clouds',
+  'wave_large_basic_3',
+  'wave_2_0000_layer_6',
+  'wave_2_0001_layer_4',
+  'wave_2_0002_layer_2',
+  'ground_1',
+  'housetall',
+  'house_2',
+  'tree',
+  'snorlax_asleep',
+]);
 
 const BUILTIN_SPRITES = new Set(['UISprite', 'InputFieldBackground']);
 
@@ -437,6 +454,7 @@ export async function convert(
   const outDir = options.outDir ?? path.join(REPO_ROOT, 'public');
   const customArtDir = options.customArtDir ?? path.join(REPO_ROOT, 'tools/custom-art');
   const maxDim = options.maxSpriteDim ?? MAX_SPRITE_DIM;
+  const maxLargeDim = options.maxSpriteDim ?? MAX_LARGE_SPRITE_DIM;
 
   const dataOutDir = path.join(outDir, 'data');
   const artOutDir = path.join(outDir, 'art');
@@ -1042,12 +1060,13 @@ export async function convert(
     let source: 'custom' | 'matched' | 'placeholder';
     let dims: { w: number; h: number };
 
+    const targetMaxDim = LARGE_SPRITE_KEYS.has(key) ? maxLargeDim : maxDim;
     if (fs.existsSync(customPng)) {
-      dims = await copyOrDownscalePng(customPng, dstPng, maxDim);
+      dims = await copyOrDownscalePng(customPng, dstPng, targetMaxDim);
       source = 'custom';
       customArt++;
     } else if (matchedPng) {
-      dims = await copyOrDownscalePng(matchedPng, dstPng, maxDim);
+      dims = await copyOrDownscalePng(matchedPng, dstPng, targetMaxDim);
       source = 'matched';
       matchedArt++;
     } else {

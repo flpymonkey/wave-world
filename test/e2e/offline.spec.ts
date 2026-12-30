@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Offline PWA service worker support', () => {
-  test('populates waveworld-v1 cache and reloads playable offline', async ({ page, context }) => {
+  test('populates waveworld-v2 cache and reloads playable offline', async ({ page, context }) => {
     await page.goto('/');
     await page.waitForFunction(() => Boolean(window.__sim && window.__waveworld), {
       timeout: 15_000,
@@ -13,11 +13,11 @@ test.describe('Offline PWA service worker support', () => {
         return { supported: false, hasCache: false, keyCount: 0, hasJs: false, hasCss: false, keys: [] as string[] };
       }
       await navigator.serviceWorker.ready;
-      const hasCache = await caches.has('waveworld-v1');
+      const hasCache = await caches.has('waveworld-v2');
       if (!hasCache) {
         return { supported: true, hasCache: false, keyCount: 0, hasJs: false, hasCss: false, keys: [] as string[] };
       }
-      const cache = await caches.open('waveworld-v1');
+      const cache = await caches.open('waveworld-v2');
       const keys = (await cache.keys()).map((r) => new URL(r.url).pathname);
       return {
         supported: true,

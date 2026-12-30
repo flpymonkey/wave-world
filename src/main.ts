@@ -24,6 +24,23 @@ function hideLoadingScreen(): void {
   }
 }
 
+const getDpr = (): number => Math.min(window.devicePixelRatio || 1, 2);
+
+function getViewportSize(): { cssW: number; cssH: number } {
+  const cssW = Math.max(1, window.visualViewport?.width || window.innerWidth || 1);
+  const cssH = Math.max(1, window.visualViewport?.height || window.innerHeight || 1);
+  return { cssW, cssH };
+}
+
+function getBackingBufferSize(): { width: number; height: number } {
+  const { cssW, cssH } = getViewportSize();
+  const dpr = getDpr();
+  return {
+    width: Math.max(1, Math.round(cssW * dpr)),
+    height: Math.max(1, Math.round(cssH * dpr)),
+  };
+}
+
 async function boot(): Promise<void> {
   registerServiceWorker();
 
@@ -55,11 +72,16 @@ async function boot(): Promise<void> {
     onToggleMute: () => audio.toggleMute(),
     onBuyUpgrade: (item) => (sceneRef ? sceneRef.buyUpgrade(item) : false),
     onExitShop: () => sceneRef?.restartRun(),
-    isPaused: () => (sceneRef ? sceneRef.isPaused() : window.innerHeight > window.innerWidth),
+    isPaused: () => {
+      if (sceneRef) return sceneRef.isPaused();
+      const { cssW, cssH } = getViewportSize();
+      return cssH > cssW;
+    },
     isShopOpen: () => (sceneRef ? sceneRef.isShopOpen() : false),
   });
 
-  hud.setPortrait(window.innerHeight > window.innerWidth);
+  const initialVp = getViewportSize();
+  hud.setPortrait(initialVp.cssH > initialVp.cssW);
 
   const scene = new GameScene({
     level,
@@ -72,21 +94,43 @@ async function boot(): Promise<void> {
   });
   sceneRef = scene;
 
-  new Phaser.Game({
+  const initialBuf = getBackingBufferSize();
+  const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'game-container',
     backgroundColor: '#314D79',
-    antialias: true,
+    render: {
+      antialias: true,
+      roundPixels: false,
+    },
     scale: {
-      mode: Phaser.Scale.RESIZE,
-      width: window.innerWidth,
-      height: window.innerHeight,
+      mode: Phaser.Scale.NONE,
+      width: initialBuf.width,
+      height: initialBuf.height,
       autoCenter: Phaser.Scale.NO_CENTER,
     },
     audio: {
       noAudio: true,
     },
     scene: [scene],
+  });
+
+  const syncCanvasResolution = (): void => {
+    const { width, height } = getBackingBufferSize();
+    if (game.scale.width !== width || game.scale.height !== height) {
+      game.scale.resize(width, height);
+    }
+  };
+
+  window.addEventListener('resize', syncCanvasResolution);
+  window.addEventListener('orientationchange', syncCanvasResolution);
+  const visualViewport = window.visualViewport;
+  visualViewport?.addEventListener('resize', syncCanvasResolution);
+
+  game.events.once(Phaser.Core.Events.DESTROY, () => {
+    window.removeEventListener('resize', syncCanvasResolution);
+    window.removeEventListener('orientationchange', syncCanvasResolution);
+    visualViewport?.removeEventListener('resize', syncCanvasResolution);
   });
 }
 

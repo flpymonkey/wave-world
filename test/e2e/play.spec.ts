@@ -97,7 +97,11 @@ test.describe('Core play, multi-touch, orientation, pause, and resilience', () =
 
     const startX = await page.evaluate(() => window.__sim!.player.x);
     await sendPointerOn(page, '[data-testid="btn-right"]', 'pointerdown', 1);
-    await page.waitForTimeout(2000);
+    await page.waitForFunction(
+      (sx) => (window.__sim?.player.x ?? 0) - sx > 3,
+      startX,
+      { timeout: 10_000 },
+    );
     const duringInput = await page.evaluate(() => window.__waveworld!.getInput());
     expect(duringInput.right).toBe(true);
     await sendPointerOn(page, '[data-testid="btn-right"]', 'pointerup', 1);
@@ -160,7 +164,11 @@ test.describe('Core play, multi-touch, orientation, pause, and resilience', () =
     expect(afterLiftInput.jump).toBe(false);
 
     const xAfterLift = await page.evaluate(() => window.__sim!.player.x);
-    await page.waitForTimeout(450);
+    await page.waitForFunction(
+      (sx) => (window.__sim?.player.x ?? 0) - sx > 0.5,
+      xAfterLift,
+      { timeout: 6_000 },
+    );
     const xLater = await page.evaluate(() => window.__sim!.player.x);
     expect(xLater - xAfterLift).toBeGreaterThan(0.5);
 
@@ -185,7 +193,11 @@ test.describe('Core play, multi-touch, orientation, pause, and resilience', () =
     expect(inp.right).toBe(true);
 
     const xAfterRelease = await page.evaluate(() => window.__sim!.player.x);
-    await page.waitForTimeout(500);
+    await page.waitForFunction(
+      (sx) => (window.__sim?.player.x ?? 0) - sx > 0.5,
+      xAfterRelease,
+      { timeout: 6_000 },
+    );
     const xLater = await page.evaluate(() => window.__sim!.player.x);
     expect(xLater - xAfterRelease).toBeGreaterThan(0.5);
 
@@ -302,11 +314,15 @@ test.describe('Core play, multi-touch, orientation, pause, and resilience', () =
       document.dispatchEvent(new Event('visibilitychange'));
     });
 
-    await page.waitForTimeout(250);
+    await page.waitForFunction(
+      (prev) => (window.__waveworld?.getStepCount() ?? 0) > prev,
+      before.steps,
+      { timeout: 5_000 },
+    );
     const after = await page.evaluate(() => window.__waveworld!.getStepCount());
     const delta = after - before.steps;
     expect(delta).toBeGreaterThan(0);
-    // 250ms at 60Hz is ~15 steps; must never fast-forward 5s (~300 steps).
+    // Must never fast-forward 5s (~300 steps).
     expect(delta).toBeLessThanOrEqual(40);
   });
 

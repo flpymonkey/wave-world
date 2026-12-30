@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import type { Entity, LevelData, Shape } from '../src/data/types.js';
-import { convert, sanitizeSpriteKey } from '../tools/convert.js';
+import { convert, LARGE_SPRITE_KEYS, sanitizeSpriteKey } from '../tools/convert.js';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const LEVEL_JSON = path.join(REPO_ROOT, 'public/data/level.json');
@@ -239,7 +239,7 @@ describe('converted level.json', () => {
 });
 
 describe('converted art and audio assets', () => {
-  it('writes all referenced sprites (non-builtin) <= 512px and uses canonical run_000/run_011', async () => {
+  it('writes all referenced sprites (non-builtin) within tiered size caps and uses canonical run_000/run_011', async () => {
     const level = loadLevel();
     expect(fs.existsSync(MANIFEST_JSON), 'public/art/manifest.json must exist').toBe(true);
 
@@ -270,11 +270,13 @@ describe('converted art and audio assets', () => {
       expect(fs.existsSync(fp), `missing art file ${fp}`).toBe(true);
     }
 
-    // Check max dimension <= 512px on all PNGs and canonical aspect ratio for run_000 / run_011
+    // Check max dimension <= 1024px for LARGE_SPRITE_KEYS and <= 512px for all other PNGs
     for (const fn of fs.readdirSync(ART_DIR)) {
       if (!fn.endsWith('.png')) continue;
+      const key = fn.slice(0, -4);
+      const cap = LARGE_SPRITE_KEYS.has(key) ? 1024 : 512;
       const meta = await sharp(path.join(ART_DIR, fn)).metadata();
-      expect(Math.max(meta.width ?? 0, meta.height ?? 0), `${fn} long side <= 512`).toBeLessThanOrEqual(512);
+      expect(Math.max(meta.width ?? 0, meta.height ?? 0), `${fn} long side <= ${cap}`).toBeLessThanOrEqual(cap);
     }
 
     for (const frame of ['run_000', 'run_011']) {

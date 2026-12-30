@@ -199,11 +199,9 @@ body,
   min-height: 40px;
   padding: 5px 12px;
   border-radius: 999px;
-  background: var(--glass-bg);
+  background: rgba(11, 25, 44, 0.72);
   border: 1.5px solid var(--glass-border);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   color: var(--text-light);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -311,8 +309,6 @@ body,
   font-size: 12px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
 }
 
@@ -449,12 +445,10 @@ body,
   min-height: 78px;
   border-radius: 50%;
   border: 2.5px solid rgba(255, 255, 255, 0.42);
-  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.2), rgba(11, 25, 44, 0.56) 72%);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.56), rgba(15, 23, 42, 0.44));
   box-shadow:
-    0 10px 24px rgba(0, 0, 0, 0.36),
-    inset 0 1px 0 rgba(255, 255, 255, 0.38);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+    0 8px 20px rgba(0, 0, 0, 0.26),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
   color: #ffffff;
   font-family: var(--font-ui);
   font-weight: 900;
@@ -485,12 +479,8 @@ body,
 .touch-btn-jump {
   min-width: 92px;
   min-height: 92px;
-  border-color: rgba(125, 211, 252, 0.68);
-  background: radial-gradient(
-    circle at 30% 25%,
-    rgba(56, 189, 248, 0.36),
-    rgba(11, 25, 44, 0.58) 74%
-  );
+  border-color: rgba(125, 211, 252, 0.56);
+  background: rgba(14, 116, 144, 0.3);
 }
 
 .touch-btn-jump svg {

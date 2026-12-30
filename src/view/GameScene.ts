@@ -21,10 +21,24 @@ import type { Hud } from './Hud';
 const DEG_TO_RAD = Math.PI / 180;
 const CULL_PAD_X = 12;
 const CULL_PAD_Y = 10;
-const PLAYER_IDLE_PIVOT_Y = 0.4063;
+const PHONE_CSS_HEIGHT_MAX = 460;
+const DESKTOP_CSS_HEIGHT_MIN = 720;
+const PHONE_VIEW_HALF_HEIGHT = 8.0;
 const AURA_WORLD_SIZE = 4.8;
 const AURA_OFFSET_X = 0.12;
 const AURA_OFFSET_Y = 0.12;
+const EXACT_WORLD_AR_KEYS = new Set([
+  'ground_1',
+  'back_2',
+  'wave_large_basic_3',
+  'wave_2_0000_layer_6',
+  'wave_2_0001_layer_4',
+  'wave_2_0002_layer_2',
+  'mountains_back',
+  'middle_mountains',
+  'hill',
+  'clouds',
+]);
 
 type DisplayObj = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
@@ -76,8 +90,15 @@ function hexToNumber(hex?: string): number | null {
   return parseInt(clean, 16);
 }
 
+function getViewportCssSize(): { cssW: number; cssH: number } {
+  const cssW = Math.max(1, window.visualViewport?.width || window.innerWidth || 1);
+  const cssH = Math.max(1, window.visualViewport?.height || window.innerHeight || 1);
+  return { cssW, cssH };
+}
+
 function isPortraitViewport(): boolean {
-  return window.innerHeight > window.innerWidth;
+  const { cssW, cssH } = getViewportCssSize();
+  return cssH > cssW;
 }
 
 export type GameSceneOptions = {
@@ -113,6 +134,7 @@ export class GameScene extends Phaser.Scene {
   private pxPerUnit = 20;
   private viewWorldW = 37;
   private viewWorldH = 21.17;
+  private viewportCssH = 720;
   private parallaxSmoothing = 0.5;
   private readonly parallaxOffsets = new Map<number, number>();
   private prevCamX: number | null = null;
@@ -176,7 +198,8 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor('#314D79');
     this.parallaxSmoothing = this.level.parallaxSmoothing ?? 0.5;
-    this.viewWorldH = 2 * this.level.viewHalfHeight;
+    this.viewportCssH = getViewportCssSize().cssH;
+    this.viewWorldH = 2 * this.computeEffectiveHalfHeight(this.viewportCssH);
 
     this.buildAnimations();
     this.sim = createSim(this.level, load(safeStorage()));
@@ -190,6 +213,7 @@ export class GameScene extends Phaser.Scene {
     window.addEventListener('focus', this.onWindowFocus);
     window.addEventListener('resize', this.onWindowResize);
     window.addEventListener('orientationchange', this.onWindowResize);
+    window.visualViewport?.addEventListener('resize', this.onWindowResize);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupListeners, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanupListeners, this);
@@ -230,6 +254,35 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private computeEffectiveHalfHeight(cssH: number): number {
+    const desktopHalfH = this.level.viewHalfHeight;
+    if (cssH <= PHONE_CSS_HEIGHT_MAX) return PHONE_VIEW_HALF_HEIGHT;
+    if (cssH >= DESKTOP_CSS_HEIGHT_MIN) return desktopHalfH;
+    const t = (cssH - PHONE_CSS_HEIGHT_MAX) / (DESKTOP_CSS_HEIGHT_MIN - PHONE_CSS_HEIGHT_MAX);
+    return PHONE_VIEW_HALF_HEIGHT + (desktopHalfH - PHONE_VIEW_HALF_HEIGHT) * t;
+  }
+
+  private applyWorldDisplaySize(obj: DisplayObj, meta: SpriteMeta, entKind: string): void {
+    if (entKind === 'char') {
+      obj.setDisplaySize(this.playerBaseW, this.playerBaseH);
+      return;
+    }
+    const texKey = obj.texture?.key ?? '';
+    if (EXACT_WORLD_AR_KEYS.has(texKey) || (meta.key && EXACT_WORLD_AR_KEYS.has(meta.key))) {
+      obj.setDisplaySize(meta.w, meta.h);
+      return;
+    }
+    const frame = obj.frame;
+    if (meta.w > 0 && meta.h > 0 && frame && frame.width > 0 && frame.height > 0) {
+      const naturalAR = frame.width / frame.height;
+      if (Math.abs(meta.w / meta.h - naturalAR) / naturalAR > 0.12) {
+        obj.setDisplaySize(meta.h * naturalAR, meta.h);
+        return;
+      }
+    }
+    obj.setDisplaySize(meta.w, meta.h);
+  }
+
   private buildWorldVisuals(): void {
     this.visuals = [];
     this.playerVisual = null;
@@ -252,6 +305,11 @@ export class GameScene extends Phaser.Scene {
         this.parallaxOffsets.set(ent.parallaxScale, 0);
       }
 
+      if (ent.kind === 'char') {
+        this.playerBaseW = meta.w;
+        this.playerBaseH = meta.h;
+      }
+
       const hasAnim = Boolean(ent.animClip && this.anims.exists(ent.animClip));
       const obj: DisplayObj = hasAnim
         ? this.add.sprite(ent.x, -ent.y, spriteKey)
@@ -261,7 +319,7 @@ export class GameScene extends Phaser.Scene {
       obj.setDepth(meta.order);
       obj.setFlipX(Boolean(meta.flipX));
       obj.setFlipY(Boolean(meta.flipY));
-      obj.setDisplaySize(meta.w, meta.h);
+      this.applyWorldDisplaySize(obj, meta, ent.kind);
       obj.setVisible(false);
 
       const tint = hexToNumber(meta.color);
@@ -285,7 +343,7 @@ export class GameScene extends Phaser.Scene {
           obj.play(ent.animClip);
           obj.anims.timeScale = speed;
         }
-        obj.setDisplaySize(meta.w, meta.h);
+        this.applyWorldDisplaySize(obj, meta, ent.kind);
       }
 
       const visual: EntityVisual = {
@@ -294,8 +352,8 @@ export class GameScene extends Phaser.Scene {
         obj,
         isAnimated: hasAnim && obj instanceof Phaser.GameObjects.Sprite,
         lastFrameKey: obj.texture.key,
-        halfW: meta.w * 0.5,
-        halfH: meta.h * 0.5,
+        halfW: Math.max(meta.w, obj.displayWidth) * 0.5,
+        halfH: Math.max(meta.h, obj.displayHeight) * 0.5,
         baseFlipX: Boolean(meta.flipX),
         baseFlipY: Boolean(meta.flipY),
       };
@@ -369,7 +427,7 @@ export class GameScene extends Phaser.Scene {
           v.obj.play(next.animClip, true);
           v.obj.anims.timeScale = speed;
         }
-        v.obj.setDisplaySize(v.spriteMeta.w, v.spriteMeta.h);
+        this.applyWorldDisplaySize(v.obj, v.spriteMeta, next.kind);
         v.lastFrameKey = v.obj.texture.key;
       }
     }
@@ -382,18 +440,23 @@ export class GameScene extends Phaser.Scene {
   }
 
   private readonly handleResize = (gameSize: Phaser.Structs.Size): void => {
-    const width = Math.max(1, gameSize.width || window.innerWidth);
-    const height = Math.max(1, gameSize.height || window.innerHeight);
-    this.pxPerUnit = Math.max(1, height / this.viewWorldH);
-    this.viewWorldW = width / this.pxPerUnit;
+    const { cssW, cssH } = getViewportCssSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bufW = Math.max(1, gameSize.width || Math.round(cssW * dpr));
+    const bufH = Math.max(1, gameSize.height || Math.round(cssH * dpr));
+    this.viewportCssH = cssH;
+    this.viewWorldH = 2 * this.computeEffectiveHalfHeight(cssH);
+    this.pxPerUnit = Math.max(1, bufH / this.viewWorldH);
+    this.viewWorldW = bufW / this.pxPerUnit;
 
     const cam = this.cameras.main;
     cam.setZoom(this.pxPerUnit);
-    cam.setSize(width, height);
+    cam.setSize(bufW, bufH);
     this.checkPauseState();
   };
 
   private readonly onWindowResize = (): void => {
+    this.viewportCssH = getViewportCssSize().cssH;
     this.checkPauseState();
   };
 
@@ -490,9 +553,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private getCurrentCamCenter(): { x: number; y: number } {
+    const isPhone = this.viewportCssH <= PHONE_CSS_HEIGHT_MAX;
+    const leadFrac = isPhone ? 0.22 : 0.25;
+    const yOffset = isPhone ? 1.35 : 2.0;
     return {
-      x: this.sim.player.x + this.viewWorldW * 0.25,
-      y: this.sim.player.y + 2,
+      x: this.sim.player.x + this.viewWorldW * leadFrac,
+      y: this.sim.player.y + yOffset,
     };
   }
 
@@ -625,10 +691,10 @@ export class GameScene extends Phaser.Scene {
         v.obj.setRotation(-ent.rotationDeg * DEG_TO_RAD);
       }
 
-      // Keep animated sprites pinned to exact Unity world dimensions across varying frame sizes.
+      // Keep animated sprites distortion-free and properly scaled across varying frame sizes.
       if (v.isAnimated && v.obj.texture.key !== v.lastFrameKey) {
         v.lastFrameKey = v.obj.texture.key;
-        v.obj.setDisplaySize(v.spriteMeta.w, v.spriteMeta.h);
+        this.applyWorldDisplaySize(v.obj, v.spriteMeta, ent.kind);
       }
     }
   }
@@ -668,11 +734,8 @@ export class GameScene extends Phaser.Scene {
           if (this.textures.exists(targetKey)) {
             sprite.setTexture(targetKey);
           }
-          const pivotY = p.state === 'idle' ? PLAYER_IDLE_PIVOT_Y : 0.5;
-          sprite.setOrigin(0.5, 1 - pivotY);
-          const frame = sprite.frame;
-          const ar = frame.height > 0 ? frame.width / frame.height : this.playerBaseW / this.playerBaseH;
-          sprite.setDisplaySize(this.playerBaseH * ar, this.playerBaseH);
+          sprite.setOrigin(0.5, 0.5);
+          sprite.setDisplaySize(this.playerBaseW, this.playerBaseH);
         }
       }
     }
@@ -700,5 +763,6 @@ export class GameScene extends Phaser.Scene {
     window.removeEventListener('focus', this.onWindowFocus);
     window.removeEventListener('resize', this.onWindowResize);
     window.removeEventListener('orientationchange', this.onWindowResize);
+    window.visualViewport?.removeEventListener('resize', this.onWindowResize);
   }
 }

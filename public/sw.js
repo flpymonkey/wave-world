@@ -1,5 +1,5 @@
-/* WaveWorld offline-capable Service Worker (cache name: waveworld-v1) */
-const CACHE_NAME = 'waveworld-v1';
+/* WaveWorld offline-capable Service Worker (cache name: waveworld-v2) */
+const CACHE_NAME = 'waveworld-v2';
 
 const CORE_ASSETS = [
   '/',
