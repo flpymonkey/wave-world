@@ -41,6 +41,22 @@ const EXACT_WORLD_AR_KEYS = new Set([
   'hill',
   'clouds',
 ]);
+const STAGGERED_ANIM_CLIPS = new Set([
+  'coinAnim',
+  'chickenAnim',
+  'sawAnim',
+  'sharkAnim',
+  'shieldAnim',
+  'speedAnim',
+  'jumpAnim',
+]);
+const FX_POOL_SIZE = 48;
+const FX_TEX_SIZE = 16;
+const FX_DEPTH = 10;
+const FX_DOT_KEY = '__fx_dot';
+const FX_STAR_KEY = '__fx_star';
+const SHAKE_DURATION_SEC = 0.22;
+const SHAKE_MAX_AMP = 0.22;
 
 type DisplayObj = Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
 
@@ -59,6 +75,23 @@ type EntityVisual = {
 type AuraVisual = {
   slot: AuraSpriteMeta['slot'];
   obj: Phaser.GameObjects.Image;
+};
+
+type FxParticle = {
+  obj: Phaser.GameObjects.Image;
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity: number;
+  drag: number;
+  age: number;
+  life: number;
+  sizeStart: number;
+  sizeEnd: number;
+  spin: number;
+  alphaStart: number;
 };
 
 export type WaveWorldDebugHandle = {
@@ -154,6 +187,8 @@ export class GameScene extends Phaser.Scene {
   private playerVisual: EntityVisual | null = null;
   private playerBaseW = 3.004;
   private playerBaseH = 3.34;
+  private playerScaleX = 1;
+  private playerScaleY = 1;
   private playerSprites: { run: string; jump: string; falling: string; idle: string } = {
     run: 'run_000',
     jump: 'jump_stationary_008',
@@ -162,6 +197,11 @@ export class GameScene extends Phaser.Scene {
   };
   private lastPlayerAnimState: PlayerAnimState | null = null;
   private auras: AuraVisual[] = [];
+  private fxPool: FxParticle[] = [];
+  private fxCursor = 0;
+  private shakeTime = 0;
+  private shakeDuration = SHAKE_DURATION_SEC;
+  private shakeAmp = 0;
   private chasingWaveEntities: SimEntity[] = [];
 
   private pxPerUnit = 20;
@@ -224,6 +264,12 @@ export class GameScene extends Phaser.Scene {
     this.stepCount = 0;
     this.lastPlayerAnimState = null;
     this.prevCamX = null;
+    this.playerScaleX = 1;
+    this.playerScaleY = 1;
+    this.shakeTime = 0;
+    this.shakeAmp = 0;
+    this.fxPool = [];
+    this.fxCursor = 0;
   }
 
   private readonly onLoadProgress = (value: number): void => {
@@ -346,6 +392,83 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private ensureFxTextures(): void {
+    if (!this.textures.exists(FX_DOT_KEY)) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      g.fillStyle(0xffffff, 0.25);
+      g.fillCircle(8, 8, 7.5);
+      g.fillStyle(0xffffff, 0.6);
+      g.fillCircle(8, 8, 5.2);
+      g.fillStyle(0xffffff, 1.0);
+      g.fillCircle(8, 8, 3.0);
+      g.generateTexture(FX_DOT_KEY, FX_TEX_SIZE, FX_TEX_SIZE);
+      g.destroy();
+    }
+    if (!this.textures.exists(FX_STAR_KEY)) {
+      const g = this.make.graphics({ x: 0, y: 0 }, false);
+      g.fillStyle(0xffffff, 1.0);
+      g.beginPath();
+      g.moveTo(8, 0);
+      g.lineTo(10.2, 5.8);
+      g.lineTo(16, 8);
+      g.lineTo(10.2, 10.2);
+      g.lineTo(8, 16);
+      g.lineTo(5.8, 10.2);
+      g.lineTo(0, 8);
+      g.lineTo(5.8, 5.8);
+      g.closePath();
+      g.fillPath();
+      g.generateTexture(FX_STAR_KEY, FX_TEX_SIZE, FX_TEX_SIZE);
+      g.destroy();
+    }
+  }
+
+  private initFxPool(): void {
+    this.ensureFxTextures();
+    for (const p of this.fxPool) {
+      p.obj.destroy();
+    }
+    this.fxPool = [];
+    this.fxCursor = 0;
+    for (let i = 0; i < FX_POOL_SIZE; i++) {
+      const obj = this.add.image(0, 0, FX_DOT_KEY);
+      obj.setDepth(FX_DEPTH);
+      obj.setOrigin(0.5, 0.5);
+      obj.setVisible(false);
+      obj.setActive(false);
+      this.fxPool.push({
+        obj,
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        gravity: 0,
+        drag: 0,
+        age: 0,
+        life: 0.4,
+        sizeStart: 0.5,
+        sizeEnd: 0.1,
+        spin: 0,
+        alphaStart: 1,
+      });
+    }
+  }
+
+  private resetJuiceState(): void {
+    this.shakeTime = 0;
+    this.shakeAmp = 0;
+    this.playerScaleX = 1;
+    this.playerScaleY = 1;
+    for (const p of this.fxPool) {
+      if (p.active || p.obj.visible) {
+        p.active = false;
+        p.obj.setVisible(false);
+        p.obj.setActive(false);
+      }
+    }
+  }
+
   private computeEffectiveHalfHeight(cssH: number): number {
     const desktopHalfH = this.level.viewHalfHeight;
     if (cssH <= PHONE_CSS_HEIGHT_MAX) return PHONE_VIEW_HALF_HEIGHT;
@@ -356,12 +479,25 @@ export class GameScene extends Phaser.Scene {
 
   private applyWorldDisplaySize(obj: DisplayObj, meta: SpriteMeta, entKind: string): void {
     if (entKind === 'char') {
-      obj.setDisplaySize(this.playerBaseW, this.playerBaseH);
+      obj.setDisplaySize(
+        this.playerBaseW * this.playerScaleX,
+        this.playerBaseH * this.playerScaleY,
+      );
+      return;
+    }
+    if (entKind === 'wavebit') {
+      obj.setDisplaySize(meta.w + 0.04, meta.h);
       return;
     }
     const rawTexKey = this.stripTexPrefix(obj.texture?.key ?? '');
     if (EXACT_WORLD_AR_KEYS.has(rawTexKey) || (meta.key && EXACT_WORLD_AR_KEYS.has(meta.key))) {
-      obj.setDisplaySize(meta.w, meta.h);
+      const effectiveKey = meta.key ?? rawTexKey;
+      const isTiledParallax =
+        effectiveKey === 'hill' ||
+        effectiveKey === 'mountains_back' ||
+        effectiveKey === 'middle_mountains' ||
+        effectiveKey === 'back_2';
+      obj.setDisplaySize(isTiledParallax ? meta.w + 0.22 : meta.w, meta.h);
       return;
     }
     const frame = obj.frame;
@@ -437,6 +573,9 @@ export class GameScene extends Phaser.Scene {
         } else {
           obj.play(animName);
           obj.anims.timeScale = speed;
+          if (STAGGERED_ANIM_CLIPS.has(ent.animClip)) {
+            obj.anims.setProgress((((ent.id * 0.61803398875) % 1) + 1) % 1);
+          }
         }
         this.applyWorldDisplaySize(obj, meta, ent.kind);
       }
@@ -494,6 +633,8 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+
+    this.initFxPool();
   }
 
   private rebindVisualsToSim(): void {
@@ -529,6 +670,9 @@ export class GameScene extends Phaser.Scene {
         } else {
           v.obj.play(animName, true);
           v.obj.anims.timeScale = speed;
+          if (STAGGERED_ANIM_CLIPS.has(next.animClip)) {
+            v.obj.anims.setProgress((((next.id * 0.61803398875) % 1) + 1) % 1);
+          }
         }
         this.applyWorldDisplaySize(v.obj, v.spriteMeta, next.kind);
         v.lastFrameKey = v.obj.texture.key;
@@ -540,6 +684,7 @@ export class GameScene extends Phaser.Scene {
       this.parallaxOffsets.set(key, 0);
     }
     this.prevCamX = null;
+    this.resetJuiceState();
   }
 
   private readonly handleResize = (gameSize: Phaser.Structs.Size): void => {
@@ -587,6 +732,8 @@ export class GameScene extends Phaser.Scene {
       this.accumulator = 0;
       this.lastMs = performance.now();
       if (shouldPause) {
+        this.shakeTime = 0;
+        this.shakeAmp = 0;
         this.hud.clearInputs();
       }
       this.audio.setPaused(shouldPause);
@@ -625,6 +772,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   openShopNow(): void {
+    this.shakeTime = 0;
+    this.shakeAmp = 0;
     this.sim.openShop();
     save(safeStorage(), this.sim.shop);
     postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
@@ -696,6 +845,234 @@ export class GameScene extends Phaser.Scene {
     return Math.max(0, minGap);
   }
 
+  private triggerShake(amp: number): void {
+    const capped = Math.min(SHAKE_MAX_AMP, Math.max(0, amp));
+    if (capped <= 0) return;
+    const remaining =
+      this.shakeTime > 0 ? this.shakeAmp * (this.shakeTime / this.shakeDuration) : 0;
+    if (capped >= remaining) {
+      this.shakeAmp = capped;
+      this.shakeTime = this.shakeDuration;
+    }
+  }
+
+  private spawnFxParticle(
+    texKey: string,
+    tint: number,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    gravity: number,
+    drag: number,
+    life: number,
+    sizeStart: number,
+    sizeEnd: number,
+    spin: number,
+    alphaStart = 1,
+  ): void {
+    if (this.fxPool.length === 0) return;
+    const p = this.fxPool[this.fxCursor];
+    this.fxCursor = (this.fxCursor + 1) % this.fxPool.length;
+    p.active = true;
+    p.x = x;
+    p.y = y;
+    p.vx = vx;
+    p.vy = vy;
+    p.gravity = gravity;
+    p.drag = drag;
+    p.age = 0;
+    p.life = life;
+    p.sizeStart = sizeStart;
+    p.sizeEnd = sizeEnd;
+    p.spin = spin;
+    p.alphaStart = alphaStart;
+    p.obj.setTexture(texKey);
+    p.obj.setTint(tint);
+    p.obj.setPosition(x, -y);
+    p.obj.setScale(sizeStart / FX_TEX_SIZE);
+    p.obj.setAlpha(alphaStart);
+    p.obj.setRotation(Math.random() * Math.PI * 2);
+    p.obj.setVisible(true);
+    p.obj.setActive(true);
+  }
+
+  private spawnCoinBurst(x: number, y: number): void {
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spd = 2.6 + Math.random() * 2.8;
+      const tint = i % 2 === 0 ? 0xffd54a : 0xfff3b0;
+      this.spawnFxParticle(
+        FX_STAR_KEY,
+        tint,
+        x,
+        y,
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd + 1.8,
+        -6,
+        1.5,
+        0.36 + Math.random() * 0.16,
+        0.48 + Math.random() * 0.25,
+        0.08,
+        (Math.random() - 0.5) * 10,
+      );
+    }
+  }
+
+  private spawnPowerupBurst(x: number, y: number, kind?: string): void {
+    const tint =
+      kind === 'shield' ? 0x22d3ee : kind === 'jump' ? 0xe879f9 : 0xfde047;
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 3.6 + Math.random() * 3.8;
+      this.spawnFxParticle(
+        FX_STAR_KEY,
+        i % 3 === 0 ? 0xffffff : tint,
+        x,
+        y,
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd + 1.0,
+        -4,
+        2.0,
+        0.45 + Math.random() * 0.2,
+        0.55 + Math.random() * 0.3,
+        0.1,
+        (Math.random() - 0.5) * 12,
+      );
+    }
+  }
+
+  private spawnKnockBurst(x: number, y: number, intensity: number): void {
+    const isL2 = this.getLevelId() === 'level2';
+    const cA = isL2 ? 0xfef3c7 : 0xf1f5f9;
+    const cB = isL2 ? 0xfdba74 : 0xfde68a;
+    const scale = 0.75 + 0.35 * intensity;
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = (2.2 + Math.random() * 2.8) * scale;
+      this.spawnFxParticle(
+        FX_DOT_KEY,
+        i % 2 === 0 ? cA : cB,
+        x,
+        y,
+        Math.cos(ang) * spd,
+        Math.abs(Math.sin(ang)) * spd + 1.6,
+        -8,
+        2.2,
+        0.28 + Math.random() * 0.14,
+        (0.45 + Math.random() * 0.28) * scale,
+        0.1,
+        0,
+        0.9,
+      );
+    }
+  }
+
+  private spawnSuperhopBurst(x: number, y: number, intensity: number): void {
+    const isL2 = this.getLevelId() === 'level2';
+    const cA = isL2 ? 0x2dd4bf : 0x7dd3fc;
+    const cB = isL2 ? 0xfb923c : 0xffffff;
+    const footY = y - 1.2;
+    const scale = 0.8 + 0.35 * intensity;
+    for (let i = 0; i < 8; i++) {
+      const side = (i - 3.5) * 0.85 + (Math.random() - 0.5) * 0.6;
+      this.spawnFxParticle(
+        FX_DOT_KEY,
+        i % 2 === 0 ? cA : cB,
+        x + (Math.random() - 0.5) * 0.9,
+        footY,
+        side * 1.45,
+        (2.4 + Math.random() * 3.2) * scale,
+        -12,
+        1.2,
+        0.35 + Math.random() * 0.18,
+        (0.38 + Math.random() * 0.28) * scale,
+        0.08,
+        0,
+        0.95,
+      );
+    }
+  }
+
+  private spawnLandBurst(x: number, y: number, intensity: number): void {
+    const isL2 = this.getLevelId() === 'level2';
+    const tint = isL2 ? 0xfed7aa : 0xe2e8f0;
+    const scale = 0.7 + 0.5 * intensity;
+    for (let i = 0; i < 4; i++) {
+      const dir = i % 2 === 0 ? -1 : 1;
+      this.spawnFxParticle(
+        FX_DOT_KEY,
+        tint,
+        x + dir * (0.2 + Math.random() * 0.3),
+        y,
+        dir * (2.0 + Math.random() * 2.5) * scale,
+        0.8 + Math.random() * 1.4,
+        -6,
+        3.5,
+        0.22 + Math.random() * 0.12,
+        (0.38 + Math.random() * 0.22) * scale,
+        0.08,
+        0,
+        0.85,
+      );
+    }
+  }
+
+  private spawnImpactBurst(x: number, y: number, intensity: number): void {
+    const isL2 = this.getLevelId() === 'level2';
+    const cA = isL2 ? 0xfdba74 : 0xf1f5f9;
+    const cB = isL2 ? 0x2dd4bf : 0x7dd3fc;
+    const scale = 0.75 + 0.55 * intensity;
+    for (let i = 0; i < 10; i++) {
+      const spread = (i / 9) * 2 - 1;
+      const vx = spread * (4.2 + Math.random() * 3.8) * scale;
+      const vy = (2.6 + Math.random() * 4.4) * scale;
+      this.spawnFxParticle(
+        FX_DOT_KEY,
+        i % 2 === 0 ? cA : cB,
+        x + spread * 1.2,
+        y,
+        vx,
+        vy,
+        -10,
+        1.8,
+        0.38 + Math.random() * 0.24,
+        (0.52 + Math.random() * 0.36) * scale,
+        0.14,
+        0,
+        0.92,
+      );
+    }
+  }
+
+  private updateFxPool(dt: number): void {
+    if (dt <= 0) return;
+    for (let i = 0; i < this.fxPool.length; i++) {
+      const p = this.fxPool[i];
+      if (!p.active) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        p.obj.setVisible(false);
+        p.obj.setActive(false);
+        continue;
+      }
+      const damp = Math.exp(-p.drag * dt);
+      p.vx *= damp;
+      p.vy = p.vy * damp + p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const t = p.age / p.life;
+      const size = p.sizeStart + (p.sizeEnd - p.sizeStart) * t;
+      p.obj.setPosition(p.x, -p.y);
+      p.obj.setScale(size / FX_TEX_SIZE);
+      p.obj.setAlpha(p.alphaStart * (1 - t));
+      if (p.spin !== 0) {
+        p.obj.rotation += p.spin * dt;
+      }
+    }
+  }
+
   override update(): void {
     if (!this.initialized) return;
 
@@ -723,19 +1100,54 @@ export class GameScene extends Phaser.Scene {
         this.stepCount += 1;
 
         for (const ev of events) {
+          const fxX = ev.x ?? this.sim.player.x;
+          const fxY = ev.y ?? this.sim.player.y;
           if (ev.type === 'jump') {
+            this.playerScaleX = 0.86;
+            this.playerScaleY = 1.16;
             postNativeMessage({ type: 'haptic', style: 'light' });
+          } else if (ev.type === 'superhop') {
+            this.playerScaleX = 0.80;
+            this.playerScaleY = 1.24;
+            this.spawnSuperhopBurst(fxX, fxY, ev.intensity ?? 0.7);
+          } else if (ev.type === 'land') {
+            const k = ev.intensity ?? 0.5;
+            this.playerScaleX = 1 + 0.18 * k;
+            this.playerScaleY = 1 - 0.16 * k;
+            this.spawnLandBurst(fxX, fxY, k);
           } else if (ev.type === 'coin') {
             save(safeStorage(), this.sim.shop);
             postNativeMessage({ type: 'save', save: cloneSave(this.sim.shop) });
             postNativeMessage({ type: 'haptic', style: 'light' });
             this.audio.playSfx('coinpickup', 0.55);
+            this.spawnCoinBurst(fxX, fxY);
           } else if (ev.type === 'knock') {
-            postNativeMessage({ type: 'haptic', style: 'light' });
+            const intensity = ev.intensity ?? 1.0;
+            const camX = this.getCurrentCamCenter().x;
+            if (Math.abs(fxX - camX) < this.viewWorldW * 0.75) {
+              this.spawnKnockBurst(fxX, fxY, intensity);
+              if (intensity >= 0.9) {
+                postNativeMessage({ type: 'haptic', style: 'light' });
+              }
+            }
+          } else if (ev.type === 'impact') {
+            const intensity = ev.intensity ?? 0.5;
+            this.spawnImpactBurst(fxX, fxY, intensity);
+            const camX = this.getCurrentCamCenter().x;
+            const maxDist = this.viewWorldW * 0.75;
+            const distX = Math.abs(fxX - camX);
+            if (distX < maxDist) {
+              const falloff = 1 - distX / maxDist;
+              this.triggerShake(SHAKE_MAX_AMP * intensity * falloff);
+            }
           } else if (ev.type === 'powerup') {
             postNativeMessage({ type: 'haptic', style: 'success' });
             this.audio.playSfx('Powerup', 0.65);
+            this.spawnPowerupBurst(fxX, fxY, ev.kind);
           } else if (ev.type === 'hurt') {
+            this.playerScaleX = 1.12;
+            this.playerScaleY = 0.90;
+            this.triggerShake(0.10);
             postNativeMessage({ type: 'haptic', style: 'warning' });
             this.audio.playSfx('grunt', 0.72);
           } else if (ev.type === 'shop') {
@@ -753,6 +1165,14 @@ export class GameScene extends Phaser.Scene {
       if (steps >= MAX_STEPS_PER_FRAME && this.accumulator >= FIXED_DT) {
         this.accumulator = 0;
       }
+
+      if (this.shakeTime > 0) {
+        this.shakeTime = Math.max(0, this.shakeTime - rawDt);
+      }
+      const squashDamp = 1 - Math.exp(-14 * rawDt);
+      this.playerScaleX += (1 - this.playerScaleX) * squashDamp;
+      this.playerScaleY += (1 - this.playerScaleY) * squashDamp;
+      this.updateFxPool(rawDt);
     }
 
     this.syncCameraAndVisuals(true);
@@ -761,7 +1181,16 @@ export class GameScene extends Phaser.Scene {
 
   private syncCameraAndVisuals(advanceParallax: boolean): void {
     const camCenter = this.getCurrentCamCenter();
-    this.cameras.main.centerOn(camCenter.x, -camCenter.y);
+    let sx = 0;
+    let sy = 0;
+    if (this.shakeTime > 0 && !this.paused && !this.sim.player.isShopOpen) {
+      const frac = this.shakeTime / this.shakeDuration;
+      const amp = this.shakeAmp * frac * frac;
+      const t = (this.shakeDuration - this.shakeTime) * 58;
+      sx = Math.sin(t * 1.7) * amp;
+      sy = Math.cos(t * 2.3) * amp * 0.85;
+    }
+    this.cameras.main.centerOn(camCenter.x + sx, -(camCenter.y + sy));
 
     if (advanceParallax && this.prevCamX !== null) {
       const prevCam = this.prevCamX;
@@ -825,7 +1254,8 @@ export class GameScene extends Phaser.Scene {
     const sprite = v.obj;
     if (!sprite.visible) sprite.setVisible(true);
     sprite.setPosition(p.x, -p.y);
-    sprite.setRotation(-p.rotationDeg * DEG_TO_RAD);
+    const leanDeg = p.running ? (p.facingRight ? -3.5 : 3.5) : 0;
+    sprite.setRotation(-(p.rotationDeg + leanDeg) * DEG_TO_RAD);
     sprite.setFlipX(!p.facingRight);
     sprite.setAlpha(p.alpha);
 
@@ -840,7 +1270,6 @@ export class GameScene extends Phaser.Scene {
           } else {
             sprite.setTexture(this.playerSprites.run);
           }
-          sprite.setDisplaySize(this.playerBaseW, this.playerBaseH);
         }
         sprite.anims.timeScale = Math.max(0.5, (0.8 * p.speed) / 2);
       } else {
@@ -857,10 +1286,14 @@ export class GameScene extends Phaser.Scene {
             sprite.setTexture(targetKey);
           }
           sprite.setOrigin(0.5, 0.5);
-          sprite.setDisplaySize(this.playerBaseW, this.playerBaseH);
         }
       }
     }
+
+    sprite.setDisplaySize(
+      this.playerBaseW * this.playerScaleX,
+      this.playerBaseH * this.playerScaleY,
+    );
 
     for (const aura of this.auras) {
       const active =

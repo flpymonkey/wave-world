@@ -72,6 +72,8 @@ export class PlayerController {
   private jumpBufferRemaining = 0;
   private crushTimer = 0;
   private lastGroundVy = 0;
+  private wasGrounded = false;
+  private airPeakFallVy = 0;
 
   constructor(body: planck.Body | null, initialX: number, initialY: number, initialRotDeg: number, save: Save) {
     this.body = body;
@@ -211,7 +213,15 @@ export class PlayerController {
         this.state.y += JUMP_INSTANT_LIFT;
         this.state.vy = this.state.jumpForce + waveBoost;
         jumped = true;
-        events.push({ type: 'jump' });
+        events.push({ type: 'jump', x: this.state.x, y: this.state.y });
+        if (waveBoost >= 0.45) {
+          events.push({
+            type: 'superhop',
+            x: this.state.x,
+            y: this.state.y,
+            intensity: Math.min(1, waveBoost / WAVE_CREST_JUMP_MAX),
+          });
+        }
       }
       return jumped;
     }
@@ -236,7 +246,15 @@ export class PlayerController {
       pos.y += JUMP_INSTANT_LIFT;
       changedPos = true;
       jumped = true;
-      events.push({ type: 'jump' });
+      events.push({ type: 'jump', x: pos.x, y: pos.y });
+      if (waveBoost >= 0.45) {
+        events.push({
+          type: 'superhop',
+          x: pos.x,
+          y: pos.y,
+          intensity: Math.min(1, waveBoost / WAVE_CREST_JUMP_MAX),
+        });
+      }
     }
 
     if (changedPos) {
@@ -319,11 +337,14 @@ export class PlayerController {
     footContacts: Set<planck.Fixture>,
     prevBottomY: number,
     jumpedThisStep: boolean,
+    events?: SimEvent[],
   ): void {
     if (jumpedThisStep) {
       this.state.grounded = false;
       this.coyoteRemaining = 0;
       this.lastGroundVy = 0;
+      this.wasGrounded = false;
+      this.airPeakFallVy = 0;
       return;
     }
 
@@ -349,6 +370,24 @@ export class PlayerController {
         maxGroundVy = groundVy;
       }
     }
+
+    if (!grounded) {
+      this.airPeakFallVy = Math.min(this.airPeakFallVy, vy);
+    } else if (!this.wasGrounded && this.airPeakFallVy < -3.5) {
+      if (events) {
+        const pos = this.body ? this.body.getPosition() : null;
+        events.push({
+          type: 'land',
+          x: pos ? pos.x : this.state.x,
+          y: (pos ? pos.y : this.state.y) - 1.3,
+          intensity: Math.min(1, Math.abs(this.airPeakFallVy) / 14),
+        });
+      }
+      this.airPeakFallVy = 0;
+    } else {
+      this.airPeakFallVy = 0;
+    }
+    this.wasGrounded = grounded;
 
     this.state.grounded = grounded;
     if (grounded) {

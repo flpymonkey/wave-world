@@ -30,9 +30,22 @@ export type ViewBounds = {
 };
 
 export type SimEvent = {
-  type: 'shop' | 'coin' | 'powerup' | 'hurt' | 'jump' | 'kill' | 'knock';
+  type:
+    | 'shop'
+    | 'coin'
+    | 'powerup'
+    | 'hurt'
+    | 'jump'
+    | 'superhop'
+    | 'land'
+    | 'kill'
+    | 'knock'
+    | 'impact';
   kind?: string;
   entityId?: number;
+  x?: number;
+  y?: number;
+  intensity?: number;
 };
 
 export type FixtureMeta = {
@@ -99,6 +112,8 @@ export type EntityRuntime = {
   pickupKind?: PickupKind;
   activated: boolean;
   prevBottomY: number;
+  prevVx: number;
+  prevVy: number;
   solidBottomRelY: number;
   localBounds: AABB;
   chasingEdgeLocal?: [planck.Vec2, planck.Vec2];

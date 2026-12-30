@@ -392,4 +392,58 @@ describe('player', () => {
     }
     expect(sim.player.vx).toBe(0);
   });
+
+  it('emits superhop alongside jump when launching off a rising wavebit/platform', () => {
+    const risingPlat: Entity = {
+      id: 21,
+      kind: 'rising_wave',
+      x: 0,
+      y: -1,
+      rotationDeg: 0,
+      body: 'kinematic',
+      mass: 0,
+      hazard: false,
+      shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [10, 2] }],
+    };
+    const sim = createSim({
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [risingPlat, makePlayerEntity({ x: 0, y: 1.4 })],
+    });
+    let platBody = null;
+    for (let b = sim.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 21) platBody = b;
+    }
+    expect(platBody).not.toBeNull();
+    platBody!.setLinearVelocity({ x: 0, y: 5 } as never);
+    for (let i = 0; i < 15; i++) {
+      sim.step(NO_INPUT);
+    }
+    const ev = sim.step({ left: false, right: false, jump: true, down: false });
+    const jumpEv = ev.find((e) => e.type === 'jump');
+    const superhopEv = ev.find((e) => e.type === 'superhop');
+    expect(jumpEv).toBeDefined();
+    expect(superhopEv).toBeDefined();
+    expect(jumpEv!.x).toBeDefined();
+    expect(jumpEv!.y).toBeDefined();
+    expect(superhopEv!.intensity).toBeGreaterThan(0);
+    expect(superhopEv!.intensity).toBeLessThanOrEqual(1);
+  });
+
+  it('emits land event with intensity > 0 when landing from a jump', () => {
+    const sim = createSim(makeLevel());
+    settle(sim);
+    sim.step({ left: false, right: false, jump: true, down: false });
+    let landEv = null;
+    for (let i = 0; i < 150 && !landEv; i++) {
+      const ev = sim.step(NO_INPUT);
+      landEv = ev.find((e) => e.type === 'land') ?? null;
+    }
+    expect(landEv).not.toBeNull();
+    expect(landEv!.intensity).toBeGreaterThan(0);
+    expect(landEv!.x).toBeCloseTo(0, 1);
+    expect(landEv!.y).toBeLessThan(0.5);
+  });
 });

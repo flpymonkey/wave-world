@@ -513,4 +513,164 @@ describe('entities', () => {
     expect(sim.player.y).toBeLessThan(-5);
     expect(FIXED_DT).toBe(1 / 60);
   });
+
+  it('syncs armAnimation visual child with moving/rotating parent and kills child when parent dies', () => {
+    const level: LevelData = {
+      gravity: 0,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makePlayerEntity(-30, 0),
+        {
+          id: 109,
+          kind: 'greenPurplePerson',
+          x: 0,
+          y: 2,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 1,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1, 2] }],
+        },
+        {
+          id: 407,
+          kind: 'armAnimation',
+          parentId: 109,
+          animClip: 'armAnim',
+          x: 0.5,
+          y: 2.25,
+          rotationDeg: 10,
+          body: 'none',
+          mass: 0,
+          hazard: false,
+          shapes: [],
+        },
+        {
+          id: 700,
+          kind: 'killcollider',
+          killZone: true,
+          x: 20,
+          y: 2,
+          rotationDeg: 0,
+          body: 'static',
+          mass: 0,
+          hazard: false,
+          shapes: [{ kind: 'circle', sensor: false, oneWay: false, offset: [0, 0], radius: 2 }],
+        },
+      ],
+    };
+    const sim = createSim(level);
+    let parentBody = null;
+    for (let b = sim.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 109) parentBody = b;
+    }
+    expect(parentBody).not.toBeNull();
+
+    // Move and rotate parent +90 deg CCW: local (0.5, 0.25) -> world (-0.25, 0.5)
+    parentBody!.setTransform({ x: 4, y: 6 } as never, Math.PI / 2);
+    sim.step(NO_INPUT);
+    const arm = sim.getEntity(407)!;
+    expect(arm.alive).toBe(true);
+    expect(arm.x).toBeCloseTo(3.75, 2);
+    expect(arm.y).toBeCloseTo(6.5, 2);
+    expect(arm.rotationDeg).toBeCloseTo(100, 1);
+
+    // Move parent into killcollider -> both parent and attached child become dead
+    parentBody!.setTransform({ x: 20, y: 2 } as never, 0);
+    for (let i = 0; i < 5 && sim.getEntity(109)!.alive; i++) {
+      sim.step(NO_INPUT);
+    }
+    expect(sim.getEntity(109)!.alive).toBe(false);
+    expect(sim.getEntity(407)!.alive).toBe(false);
+  });
+
+  it('emits impact event with intensity > 0 when a heavy falling house lands on the floor', () => {
+    const level: LevelData = {
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makeFloor(),
+        makePlayerEntity(-30, 1.4),
+        {
+          id: 930,
+          kind: 'house',
+          x: 0,
+          y: 12,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 1000,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [4, 4] }],
+        },
+      ],
+    };
+    const sim = createSim(level);
+    let impactEvent = null;
+    for (let i = 0; i < 120 && !impactEvent; i++) {
+      const ev = sim.step(NO_INPUT);
+      impactEvent = ev.find((e) => e.type === 'impact' && e.entityId === 930) ?? null;
+    }
+    expect(impactEvent).not.toBeNull();
+    expect(impactEvent!.intensity).toBeGreaterThan(0);
+    expect(impactEvent!.x).toBeCloseTo(0, 1);
+    expect(impactEvent!.y).toBeCloseTo(0, 0);
+  });
+
+  it('triggers a chain knock event when a fast barrel bowls into a neighboring crate', () => {
+    const level: LevelData = {
+      gravity: -9.81,
+      viewHalfHeight: 10.584,
+      waveControllers: [],
+      entities: [
+        makeFloor(),
+        makePlayerEntity(-30, 1.4),
+        {
+          id: 601,
+          kind: 'BARREL',
+          x: 0,
+          y: 0.6,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 5,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1.2, 1.2] }],
+        },
+        {
+          id: 602,
+          kind: 'CRATE',
+          x: 1.6,
+          y: 0.6,
+          rotationDeg: 0,
+          body: 'dynamic',
+          mass: 15,
+          hazard: false,
+          shapes: [{ kind: 'box', sensor: false, oneWay: false, offset: [0, 0], size: [1.2, 1.2] }],
+        },
+      ],
+    };
+    const sim = createSim(level);
+    let barrelBody = null;
+    let crateBody = null;
+    for (let b = sim.world.getBodyList(); b; b = b.getNext()) {
+      const ud = b.getUserData() as { def?: { id?: number } } | null;
+      if (ud?.def?.id === 601) barrelBody = b;
+      if (ud?.def?.id === 602) crateBody = b;
+    }
+    expect(barrelBody).not.toBeNull();
+    expect(crateBody).not.toBeNull();
+
+    // Launch barrel rightward into neighboring crate
+    barrelBody!.setLinearVelocity({ x: 10, y: 0 } as never);
+    let chainKnock = null;
+    for (let i = 0; i < 30 && !chainKnock; i++) {
+      const ev = sim.step(NO_INPUT);
+      chainKnock = ev.find((e) => e.type === 'knock' && e.entityId === 602) ?? null;
+    }
+    expect(chainKnock).not.toBeNull();
+    expect(chainKnock!.intensity).toBeCloseTo(0.7, 2);
+    expect(crateBody!.getLinearVelocity().x).toBeGreaterThan(2);
+    expect(crateBody!.getLinearVelocity().y).toBeGreaterThan(1);
+  });
 });
